@@ -1,0 +1,20 @@
+[workspace]
+resolver = "2"
+members = ["crates/tn3270-core", "crates/tn3270-tui", "crates/tn3270-gui"]
+
+[workspace.package]
+version = "1.4.1"
+edition = "2021"
+license = "MIT"
+rust-version = "1.85"
+authors = ["Eduardo Silva"]
+
+[workspace.dependencies]
+tn3270-core = { path = "crates/tn3270-core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

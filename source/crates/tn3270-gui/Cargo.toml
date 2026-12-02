@@ -1,0 +1,42 @@
+[package]
+name = "tn3270-gui"
+description = "Emulador TN3270/TN3270E gráfico (egui)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "tn3270-gui"
+path = "src/main.rs"
+
+[dependencies]
+tn3270-core.workspace = true
+eframe = { version = "0.38", default-features = false, features = ["default_fonts", "glow", "wayland", "x11", "clipboard", "links"] }
+egui = { version = "0.38", features = ["monochrome_emoji_fonts"] }
+regex = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+
+# Windows: renderizador Direct3D 12 (wgpu) – funciona em VMs/RDP sem OpenGL 3
+[target.'cfg(windows)'.dependencies]
+eframe = { version = "0.38", default-features = false, features = ["wgpu"] }
+
+[build-dependencies]
+winresource = "0.1"
+
+[features]
+# Permite testar o renderizador wgpu também em Linux
+wgpu = ["eframe/wgpu"]
+
+[package.metadata.deb]
+name = "tn3270-gui"
+maintainer = "Eduardo Silva"
+section = "net"
+priority = "optional"
+extended-description = "Emulador de terminal IBM 3270 (TN3270/TN3270E com TLS) com interface gráfica."
+depends = "libc6 (>= 2.28), libgl1, libegl1, libx11-6, libxcursor1, libxrandr2, libxi6, libxkbcommon0, libxkbcommon-x11-0, libwayland-client0, libwayland-egl1, xdg-utils"
+assets = [
+    ["target/release/tn3270-gui", "usr/bin/", "755"],
+    ["../../packaging/tn3270-gui.desktop", "usr/share/applications/", "644"],
+    ["../../packaging/tn3270-gui.svg", "usr/share/icons/hicolor/scalable/apps/", "644"],
+]

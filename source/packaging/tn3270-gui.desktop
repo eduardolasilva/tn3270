@@ -1,0 +1,18 @@
+[Desktop Entry]
+Type=Application
+Name=TN3270 Terminal Emulator
+Name[pt]=Emulador de Terminal TN3270
+Name[pt_BR]=Emulador de Terminal TN3270
+Name[es]=Emulador de Terminal TN3270
+Name[fr]=Émulateur de terminal TN3270
+Comment=IBM 3270 mainframe terminal emulator (TN3270/TN3270E)
+Comment[pt]=Emulador de terminal de mainframe IBM 3270 (TN3270/TN3270E)
+Comment[pt_BR]=Emulador de terminal de mainframe IBM 3270 (TN3270/TN3270E)
+Comment[es]=Emulador de terminal de mainframe IBM 3270 (TN3270/TN3270E)
+Comment[fr]=Émulateur de terminal mainframe IBM 3270 (TN3270/TN3270E)
+Exec=tn3270-gui %U
+Icon=tn3270-gui
+Terminal=false
+Categories=Network;RemoteAccess;System;TerminalEmulator;
+Keywords=mainframe;3270;tn3270;zos;ispf;tso;cics;
+StartupWMClass=tn3270-gui

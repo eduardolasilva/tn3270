@@ -1,0 +1,20 @@
+[package]
+name = "tn3270-core"
+description = "Núcleo TN3270/TN3270E: Telnet, fluxo de dados 3270, ecrã, EBCDIC, macros"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+rustls-native-certs = "0.8"
+webpki-roots = "1"
+dirs = "6"
+regex = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+
+[dev-dependencies]
+rcgen = "0.13"
