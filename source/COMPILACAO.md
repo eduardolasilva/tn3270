@@ -1,120 +1,122 @@
-# Compilação e instalação – Windows e Linux
+# Building and installing – Windows and Linux
 
-O mesmo código-fonte gera, em cada sistema, dois programas:
+🌐 [Português](COMPILACAO.md) · **English** · [Español](COMPILACAO-ES.md) · [Français](COMPILACAO-FR.md)
 
-| Programa | Windows | Linux |
+The same source code builds two programs on each system:
+
+| Program | Windows | Linux |
 |---|---|---|
-| Versão gráfica | `tn3270-gui.exe` | `tn3270-gui` |
-| Versão de terminal | `tn3270.exe` | `tn3270` |
+| Graphical edition | `tn3270-gui.exe` | `tn3270-gui` |
+| Terminal edition | `tn3270.exe` | `tn3270` |
 
 ---
 
 ## Windows 10 / 11
 
-### 1. Pré-requisitos (uma vez)
+### 1. Prerequisites (once)
 
-Num PowerShell:
+In PowerShell:
 
 ```powershell
 winget install Microsoft.VisualStudio.2022.BuildTools --override "--wait --passive --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
 winget install Rustlang.Rustup
-winget install JRSoftware.InnoSetup          # só para gerar o instalador
+winget install JRSoftware.InnoSetup          # only needed to build the installer
 ```
 
-- **Build Tools com "Desenvolvimento para desktop com C++"**: fornece o compilador MSVC e o Windows SDK. São necessários para a biblioteca TLS (`ring`) e para embutir o ícone no `.exe`.
-- **Rustup**: instala o Rust com o alvo `x86_64-pc-windows-msvc`.
+- **Build Tools with "Desktop development with C++"**: provides the MSVC compiler and the Windows SDK. They are required by the TLS library (`ring`) and to embed the icon in the `.exe`.
+- **Rustup**: installs Rust with the `x86_64-pc-windows-msvc` target.
 
-Feche e reabra o PowerShell e confirme:
+Close and reopen PowerShell, then check:
 
 ```powershell
-rustc --version     # 1.85 ou superior
+rustc --version     # 1.85 or later
 cargo --version
 ```
 
-### 2. Compilar e testar
+### 2. Build and test
 
-Na pasta do projeto (onde está o `Cargo.toml`):
+In the project folder (where `Cargo.toml` is):
 
 ```powershell
-cd C:\caminho\para\tn3270-rs
+cd C:\path\to\tn3270-rs
 cargo test --workspace
 cargo build --release
 ```
 
-Os executáveis ficam em `target\release\tn3270-gui.exe` e `target\release\tn3270.exe`. Para os experimentar sem instalar:
+The executables are in `target\release\tn3270-gui.exe` and `target\release\tn3270.exe`. To try them without installing:
 
 ```powershell
 .\target\release\tn3270-gui.exe
 .\target\release\tn3270.exe 10.102.22.104:3270 --model 3
 ```
 
-A versão de terminal funciona no Windows Terminal (recomendado) e na consola clássica.
+The terminal edition works in Windows Terminal (recommended) and in the classic console.
 
-### 3. Gerar o instalador (recomendado)
+### 3. Build the installer (recommended)
 
-Um único comando corre os testes, compila, cria a versão portátil `.zip` e gera o instalador. O Inno Setup é encontrado automaticamente, esteja onde estiver instalado:
+A single command runs the tests, builds, creates the portable `.zip` and builds the installer. Inno Setup is found automatically, wherever it is installed:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\packaging\windows\build.ps1
 ```
 
-Resultado em `dist\windows\`:
+Output in `dist\windows\`:
 
-| Ficheiro | Uso |
+| File | Purpose |
 |---|---|
-| `TN3270-Setup-1.4.1.exe` | Instalador (português, inglês, espanhol, francês) |
-| `tn3270-1.4.1-windows-x64.zip` | Versão portátil, sem instalação |
-| `x64\` | Executáveis soltos |
+| `TN3270-Setup-1.4.1.exe` | Installer (Portuguese, English, Spanish, French) |
+| `tn3270-1.4.1-windows-x64.zip` | Portable edition, no installation |
+| `x64\` | Plain executables |
 
-Opções: `-SkipTests`, `-NoInstaller`, `-Arm64` (ver abaixo).
+Options: `-SkipTests`, `-NoInstaller`, `-Arm64` (see below).
 
-O instalador:
-- Por omissão instala só para o utilizador atual, sem pedir administrador. Pode escolher "todos os utilizadores".
-- Cria atalhos no menu Iniciar para a versão gráfica e para a consola.
-- Com a opção "PATH", passa a poder escrever `tn3270` em qualquer terminal.
+The installer:
+- By default installs for the current user only, without asking for administrator rights. You can choose "all users".
+- Creates Start menu shortcuts for the graphical edition and for the console.
+- With the "PATH" option, you can type `tn3270` in any terminal.
 
-### 4. Instalar
+### 4. Install
 
-- **Com instalador:** execute `TN3270-Setup-1.4.1.exe`.
-- **Versão portátil:** extraia o `.zip` para uma pasta e execute `tn3270-gui.exe`.
+- **With the installer:** run `TN3270-Setup-1.4.1.exe`.
+- **Portable edition:** extract the `.zip` to a folder and run `tn3270-gui.exe`.
 
-### 5. Opcional
+### 5. Optional
 
-- **ARM64** (Surface Pro X, Snapdragon): requer o Clang (`winget install LLVM.LLVM`), por causa da biblioteca `ring`. Depois:
+- **ARM64** (Surface Pro X, Snapdragon): requires Clang (`winget install LLVM.LLVM`) because of the `ring` library. Then:
   ```powershell
   rustup target add aarch64-pc-windows-msvc
   .\packaging\windows\build.ps1 -Arm64
   ```
-  Sem este passo, o instalador x64 também funciona no Windows 11 ARM, por emulação.
-- **Assinatura digital** (evita o aviso do SmartScreen): assine os `.exe` em `dist\windows\x64\` antes de gerar o instalador, e depois o próprio instalador:
+  Without this step, the x64 installer also works on Windows 11 ARM through emulation.
+- **Code signing** (avoids the SmartScreen warning): sign the `.exe` files in `dist\windows\x64\` before building the installer, then sign the installer itself:
   ```powershell
   signtool sign /fd SHA256 /a /tr http://timestamp.digicert.com /td SHA256 dist\windows\x64\*.exe
   .\packaging\windows\build.ps1 -SkipTests
   signtool sign /fd SHA256 /a /tr http://timestamp.digicert.com /td SHA256 dist\windows\TN3270-Setup-1.4.1.exe
   ```
-- **Versão de terminal no Windows:** use o **Windows Terminal** (cores de 24 bits, rato e Alt+letra nos menus). Ctrl+Z abre o `cmd.exe` (ou o `%COMSPEC%`); `exit` volta ao emulador. Autocompletar no PowerShell:
+- **Terminal edition on Windows:** use **Windows Terminal** (24-bit colors, mouse and Alt+letter for the menus). Ctrl+Z opens `cmd.exe` (or `%COMSPEC%`); `exit` returns to the emulator. PowerShell completion:
   ```powershell
-  tn3270 --completions powershell | Out-String | Invoke-Expression   # acrescente ao $PROFILE para ficar permanente
+  tn3270 --completions powershell | Out-String | Invoke-Expression   # add it to $PROFILE to make it permanent
   ```
-- **Renderizador gráfico:** no Windows a versão gráfica usa Direct3D 12, que funciona em VMs e sessões RDP sem OpenGL. Para forçar OpenGL: `set TN3270_RENDERER=glow`.
+- **Graphics renderer:** on Windows the graphical edition uses Direct3D 12, which works in VMs and RDP sessions without OpenGL. To force OpenGL: `set TN3270_RENDERER=glow`.
 
-### Problemas comuns no Windows
+### Common problems on Windows
 
-| Sintoma | Solução |
+| Symptom | Solution |
 |---|---|
-| `link.exe not found` ou erro a compilar `ring` | Falta o workload C++ das Build Tools (passo 1) |
-| `cargo` não é reconhecido | Feche e reabra o PowerShell depois de instalar o Rustup |
-| Aviso "Windows resources not embedded" | Falta o Windows SDK. O programa funciona, só sem ícone no `.exe` |
-| Firewall pergunta sobre `session-*.exe` durante `cargo test` | São os testes de rede em loopback (127.0.0.1); pode recusar |
-| Script bloqueado pela política de execução | Use `powershell -ExecutionPolicy Bypass -File ...` como indicado |
+| `link.exe not found` or an error compiling `ring` | The Build Tools C++ workload is missing (step 1) |
+| `cargo` is not recognized | Close and reopen PowerShell after installing Rustup |
+| Warning "Windows resources not embedded" | The Windows SDK is missing. The program works, just without an icon in the `.exe` |
+| The firewall asks about `session-*.exe` during `cargo test` | These are the loopback network tests (127.0.0.1); you can deny |
+| Script blocked by the execution policy | Use `powershell -ExecutionPolicy Bypass -File ...` as shown |
 
 ---
 
 ## Linux
 
-### 1. Pré-requisitos (uma vez)
+### 1. Prerequisites (once)
 
-Um compilador C e o Rust (via rustup):
+A C compiler and Rust (via rustup):
 
 ```bash
 # Debian / Ubuntu / Mint
@@ -126,12 +128,12 @@ sudo pacman -S base-devel curl
 
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 source "$HOME/.cargo/env"
-rustc --version     # 1.85 ou superior
+rustc --version     # 1.85 or later
 ```
 
-Para correr a versão gráfica é preciso um ambiente de trabalho (X11 ou Wayland) com OpenGL (Mesa). Qualquer instalação desktop já os tem.
+To run the graphical edition you need a desktop environment (X11 or Wayland) with OpenGL (Mesa). Any desktop installation already has them.
 
-### 2. Compilar e testar
+### 2. Build and test
 
 ```bash
 cd tn3270-rs
@@ -141,36 +143,36 @@ cargo build --release
 ./target/release/tn3270 10.102.22.104:3270 --model 3
 ```
 
-### 3. Instalar
+### 3. Install
 
-**A partir do código (qualquer distribuição):**
+**From source (any distribution):**
 
 ```bash
-cargo install --path crates/tn3270-tui      # instala ~/.cargo/bin/tn3270
-cargo install --path crates/tn3270-gui      # instala ~/.cargo/bin/tn3270-gui
+cargo install --path crates/tn3270-tui      # installs ~/.cargo/bin/tn3270
+cargo install --path crates/tn3270-gui      # installs ~/.cargo/bin/tn3270-gui
 ```
 
-Para aparecer no menu de aplicações:
+To make it appear in the applications menu:
 
 ```bash
 install -Dm644 packaging/tn3270-gui.desktop ~/.local/share/applications/tn3270-gui.desktop
 install -Dm644 packaging/tn3270-gui.svg ~/.local/share/icons/hicolor/scalable/apps/tn3270-gui.svg
 ```
 
-**Com os pacotes já gerados:**
+**With the prebuilt packages:**
 
 ```bash
 # Debian / Ubuntu / Mint (Debian 10+, Ubuntu 20.04+)
 sudo apt install ./tn3270-tui_1.4.1-1_amd64.deb ./tn3270-gui_1.4.1-1_amd64.deb
 
-# Outras distribuições (glibc 2.28+): Fedora, RHEL 8+, Arch, openSUSE
+# Other distributions (glibc 2.28+): Fedora, RHEL 8+, Arch, openSUSE
 tar xzf tn3270-1.4.1-linux-x86_64.tar.gz
-cd tn3270-1.4.1-linux-x86_64 && ./install.sh     # ou: sudo PREFIX=/usr/local ./install.sh
+cd tn3270-1.4.1-linux-x86_64 && ./install.sh     # or: sudo PREFIX=/usr/local ./install.sh
 ```
 
-Os pacotes instalam também o autocompletar (bash, zsh, fish) e a página de manual: `man tn3270`. Abra um novo terminal e experimente `tn3270 --<Tab><Tab>`.
+The packages also install shell completion (bash, zsh, fish) and the manual page: `man tn3270`. Open a new terminal and try `tn3270 --<Tab><Tab>`.
 
-Se instalou com `cargo install`, gere-os à mão:
+If you installed with `cargo install`, generate them by hand:
 
 ```bash
 mkdir -p ~/.local/share/bash-completion/completions ~/.local/share/man/man1
@@ -178,37 +180,37 @@ tn3270 --completions bash > ~/.local/share/bash-completion/completions/tn3270
 tn3270 --man | gzip > ~/.local/share/man/man1/tn3270.1.gz
 ```
 
-### 4. Gerar os pacotes (.deb e .tar.gz)
+### 4. Build the packages (.deb and .tar.gz)
 
-Os binários compilados normalmente exigem a glibc da máquina onde são gerados. O script seguinte gera binários para glibc 2.28 ou superior, pacotes `.deb` e o `.tar.gz` portátil:
+Binaries built the usual way require the glibc of the machine they were built on. The following script builds binaries for glibc 2.28 or later, the `.deb` packages and the portable `.tar.gz`:
 
 ```bash
-pip install ziglang                      # uma vez
-cargo install cargo-zigbuild cargo-deb   # uma vez
-./packaging/linux/build-packages.sh      # resultado em dist/linux/
-ARCH=aarch64 ./packaging/linux/build-packages.sh   # ARM64 (após: rustup target add aarch64-unknown-linux-gnu)
+pip install ziglang                      # once
+cargo install cargo-zigbuild cargo-deb   # once
+./packaging/linux/build-packages.sh      # output in dist/linux/
+ARCH=aarch64 ./packaging/linux/build-packages.sh   # ARM64 (after: rustup target add aarch64-unknown-linux-gnu)
 ```
 
 ---
 
-## Testar sem mainframe
+## Testing without a mainframe
 
-Em ambos os sistemas, com Python 3:
+On both systems, with Python 3:
 
 ```bash
-python tools/fakehost.py 3270          # ecrã tipo ISPF em 24×80
-python tools/fakehost.py 3270 --big    # simula o Hercules a escrever em 32×80
+python tools/fakehost.py 3270          # ISPF-like screen at 24×80
+python tools/fakehost.py 3270 --big    # simulates Hercules writing at 32×80
 ```
 
-Noutra janela: `tn3270 127.0.0.1:3270` ou `tn3270-gui 127.0.0.1:3270`.
+In another window: `tn3270 127.0.0.1:3270` or `tn3270-gui 127.0.0.1:3270`.
 
-## Onde ficam as configurações
+## Where the settings are stored
 
 | | Windows | Linux |
 |---|---|---|
-| Perfis e preferências | `%APPDATA%\tn3270\settings.json` | `~/.config/tn3270/settings.json` |
+| Profiles and preferences | `%APPDATA%\tn3270\settings.json` | `~/.config/tn3270/settings.json` |
 | Macros | `%APPDATA%\tn3270\macros\` | `~/.config/tn3270/macros/` |
-| Registos de tráfego | `%APPDATA%\tn3270\logs\` | `~/.config/tn3270/logs/` |
-| Ecrãs guardados | Documentos | `~/Documents` (ou `~`) |
+| Traffic logs | `%APPDATA%\tn3270\logs\` | `~/.config/tn3270/logs/` |
+| Saved screens | Documents | `~/Documents` (or `~`) |
 
-O ficheiro de configuração é igual nos dois sistemas: pode exportá-lo (Ferramentas → Configuração → Exportar) num e importá-lo no outro. As macros JSON também são compatíveis entre Windows, Linux e a versão C#/WPF.
+The settings file is the same on both systems: you can export it (Tools → Configuration → Export…) on one and import it on the other. JSON macros are also compatible between Windows, Linux and the C#/WPF edition.
