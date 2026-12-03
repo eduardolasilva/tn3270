@@ -1,5 +1,7 @@
 # TN3270 Terminal Emulator para Linux e Windows (Rust)
 
+🌐 **Português** · [English](README-EN.md) · [Español](README-ES.md) · [Français](README-FR.md)
+
 Emulador de terminal IBM 3270 (TN3270 / TN3270E com TLS) para **Linux e Windows 10/11**, escrito em Rust, em duas versões:
 
 | Versão | Binário | Tecnologia |
@@ -140,7 +142,7 @@ Diferenças entre versões:
 Ver **[COMPILACAO.md](COMPILACAO.md)**. Em resumo:
 
 ```bash
-cargo test --workspace     # 46 testes (inclui host TN3270E simulado e TLS)
+cargo test --workspace     # 57 testes (inclui host TN3270E simulado e TLS)
 cargo build --release      # target/release/tn3270[.exe] e tn3270-gui[.exe]
 ```
 

@@ -1,5 +1,7 @@
 # Compilação e instalação – Windows e Linux
 
+🌐 **Português** · [English](COMPILACAO-EN.md) · [Español](COMPILACAO-ES.md) · [Français](COMPILACAO-FR.md)
+
 O mesmo código-fonte gera, em cada sistema, dois programas:
 
 | Programa | Windows | Linux |
