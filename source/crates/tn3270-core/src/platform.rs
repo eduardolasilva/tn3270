@@ -4,13 +4,15 @@ use std::path::PathBuf;
 
 /// Abre um URL ou uma pasta com a aplicação predefinida do sistema.
 pub fn open(target: &str) {
+    use std::process::{Command, Stdio};
     #[cfg(windows)]
-    let result = std::process::Command::new("explorer").arg(target).spawn();
+    let mut cmd = Command::new("explorer");
     #[cfg(target_os = "macos")]
-    let result = std::process::Command::new("open").arg(target).spawn();
+    let mut cmd = Command::new("open");
     #[cfg(all(unix, not(target_os = "macos")))]
-    let result = std::process::Command::new("xdg-open").arg(target).spawn();
-    let _ = result;
+    let mut cmd = Command::new("xdg-open");
+    // Sem saída no terminal: mensagens do xdg-open estragariam o ecrã da versão de terminal
+    let _ = cmd.arg(target).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn();
 }
 
 pub fn home_dir() -> PathBuf {

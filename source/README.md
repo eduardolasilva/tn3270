@@ -11,25 +11,27 @@ Emulador de terminal IBM 3270 (TN3270 / TN3270E com TLS) para **Linux e Windows 
 
 As duas partilham o mesmo núcleo (`tn3270-core`): protocolo, fluxo de dados 3270, ecrã, EBCDIC, macros, perfis e traduções. É um port da versão Windows (C#/WPF 1.2.1), com as mesmas correções e o mesmo formato de macros JSON.
 
+Projeto: [GitHub](https://github.com/eduardolasilva/tn3270) · [SourceForge](https://sourceforge.net/projects/tn3270/)
+
 Interface em **Português (PT e BR), Inglês, Espanhol e Francês**. Por omissão usa o idioma do sistema (`LANG`).
 
 ## Instalação
 
 > Procedimentos completos de compilação e instalação nos dois sistemas: **[COMPILACAO.md](COMPILACAO.md)**.
 
-**Windows 10/11:** execute `TN3270-Setup-1.4.1.exe` (gerado por `packaging\windows\build.ps1`), ou extraia `tn3270-1.4.1-windows-x64.zip`.
+**Windows 10/11:** execute `TN3270-Setup-1.5.0.exe` (gerado por `packaging\windows\build.ps1`), ou extraia `tn3270-1.5.0-windows-x64.zip`.
 
 **Debian / Ubuntu / Mint** (Debian 10+, Ubuntu 20.04+):
 
 ```bash
-sudo apt install ./tn3270-tui_1.4.1-1_amd64.deb ./tn3270-gui_1.4.1-1_amd64.deb
+sudo apt install ./tn3270-tui_1.5.0-1_amd64.deb ./tn3270-gui_1.5.0-1_amd64.deb
 ```
 
 **Outras distribuições** (Fedora, Arch, openSUSE… com glibc ≥ 2.28):
 
 ```bash
-tar xzf tn3270-1.4.1-linux-x86_64.tar.gz
-cd tn3270-1.4.1-linux-x86_64
+tar xzf tn3270-1.5.0-linux-x86_64.tar.gz
+cd tn3270-1.5.0-linux-x86_64
 ./install.sh                          # instala em ~/.local
 sudo PREFIX=/usr/local ./install.sh   # ou para todos os utilizadores
 ```
@@ -65,7 +67,7 @@ Opções: `--model 2..5`, `--codepage 37|1140|284|1145|297|1147|500|1148|1047`, 
   - `mvs.empresa.pt:23` — liga a esse host.
 - **Shell (Ctrl+Z):** abre o `$SHELL` sem desligar a sessão; `exit` volta ao emulador (variáveis `TN3270_SHELL` e `TN3270_HOST` disponíveis).
 - **Diálogos:** ligação (perfil, host, porta, LU, modelo, página de código, TLS…), ligações guardadas (Enter liga, E edita, Del apaga), teclado PF1–PF24/PA/Clear/Attn, macros, idioma.
-- **Ajuda (Ctrl+G):** separadores Teclas, Menus e comandos, Linha de comandos e Sobre (com o dinossauro e o criador, Eduardo Silva).
+- **Ajuda (Ctrl+G):** separadores Teclas, Menus e comandos, Linha de comandos e Sobre (com o dinossauro, o criador, Eduardo Silva, e as ligações do projeto; clicáveis com o rato).
 - Cores adaptadas ao terminal (24 bits, 256, 16 ou `NO_COLOR`); na consola Linux (`TERM=linux`) usa só símbolos ASCII. Num terminal 80×24 o ecrã 3270 ocupa tudo e a linha de estado é omitida.
 
 **Scripts (sem ecrã):**
@@ -98,7 +100,8 @@ Menus ao estilo do Mocha TN3270:
 - **Editar:** copiar, anexar, colar, selecionar tudo.
 - **Ver:** barras de ferramentas e de teclas PF, cruz, hotspots, realce de campos, cores, tamanho da letra, idioma.
 - **Ferramentas:** macros (gravar, parar, executar), bloqueio estrito do teclado, registo de tráfego, configuração (exportar, importar, repor).
-- **Ajuda:** mapa de teclado, sobre.
+- **Ajuda:** mapa de teclado, sobre (criador e ligações do projeto).
+- **Botão direito do rato** sobre o ecrã: Copiar (a seleção, ou o ecrã inteiro), Anexar, Colar (no campo onde clicou) e Selecionar tudo.
 
 ## Mapa de teclado
 
@@ -120,7 +123,7 @@ Menus ao estilo do Mocha TN3270:
 | Clique / roda do rato | Posicionar cursor ou hotspot (`F3=Exit`, `PF8`, `ENTER`…) / campo seguinte ou anterior |
 
 Diferenças entre versões:
-- **Gráfica:** Shift+Enter = nova linha; Ctrl+C / Ctrl+V / Ctrl+A = copiar / colar / selecionar tudo; Ctrl+S = guardar ecrã; Ctrl+N = nova ligação; arrastar o rato = seleção retangular.
+- **Gráfica:** Shift+Enter = nova linha; Ctrl+C / Ctrl+V / Ctrl+A = copiar / colar / selecionar tudo; Ctrl+S = guardar ecrã; Ctrl+N = nova ligação; arrastar o rato = seleção retangular; botão direito = menu Copiar / Colar.
 - **Terminal:** Ctrl+J (ou Shift+Enter em terminais com protocolo kitty) = nova linha; Ctrl+A / Alt+letra = menus; Ctrl+P = paleta de comandos; Ctrl+N = nova ligação; Ctrl+O = copiar o ecrã (OSC 52, funciona por SSH e no tmux); Ctrl+S = guardar ecrã; Ctrl+\\ = enviar o ecrã para um comando; Ctrl+W = registo de tráfego; Ctrl+Z = shell; Ctrl+Q / Ctrl+C = sair; Shift+arrastar = selecionar texto com o próprio terminal.
 
 ## Ficheiros

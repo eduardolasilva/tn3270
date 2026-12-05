@@ -3,7 +3,7 @@ resolver = "2"
 members = ["crates/tn3270-core", "crates/tn3270-tui", "crates/tn3270-gui"]
 
 [workspace.package]
-version = "1.4.1"
+version = "1.5.0"
 edition = "2021"
 license = "MIT"
 rust-version = "1.85"

@@ -479,6 +479,10 @@ impl App {
                 );
                 self.viewer(tr(l, "TuiConfigPathsMenu"), &text);
             }
+            Action::OpenUrl(url) => {
+                platform::open(&url);
+                self.message = Some(url);
+            }
             Action::Help(tab) => self.dialog = Some(Dialog::Help { tab, scroll: 0 }),
             Action::OpenMenu(i) => {
                 let menus = self.menus();

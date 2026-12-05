@@ -78,6 +78,7 @@ pub enum Action {
     Pipe(String),
     Shell(String),
     SetLanguage(Language),
+    OpenUrl(String),
 }
 
 pub struct MenuItem {

@@ -27,6 +27,7 @@ pub enum DHit {
     Item(usize),
     Button(usize),
     Tab(usize),
+    Link(usize),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -250,6 +251,7 @@ impl Dialog {
                     *scroll = 0;
                     Outcome::Keep
                 }
+                (Dialog::Help { .. }, Some(DHit::Link(i))) => Outcome::Act(Action::OpenUrl(tn3270_core::art::LINKS[i.min(1)].to_string())),
                 (Dialog::Palette { input, .. }, Some(DHit::Item(i))) => {
                     app.palette_entries(&input.text()).into_iter().nth(i).map_or(Outcome::Keep, |e| Outcome::Act(e.2))
                 }
@@ -494,6 +496,9 @@ fn help_lines(app: &App, tab: HelpTab) -> Vec<Line<'static>> {
                 format!("  {}", trf(l, "CreatedBy", &[&tn3270_core::art::AUTHOR])),
                 app.st(Ui::Accent, Ui::Dialog).add_modifier(Modifier::BOLD),
             ));
+            for url in tn3270_core::art::LINKS {
+                v.push(Line::styled(format!("  {url}"), app.st(Ui::Selected, Ui::Dialog).add_modifier(Modifier::UNDERLINED)));
+            }
             v.push(Line::raw(""));
             v.extend(tr(l, "TuiAboutBody").lines().map(|x| Line::raw(format!("  {x}"))));
             v.push(Line::raw(""));
@@ -541,6 +546,14 @@ fn draw_help(f: &mut Frame, app: &App, tab: HelpTab, scroll: usize, hits: &mut V
     let lines = help_lines(app, tab);
     let max_scroll = lines.len().saturating_sub(body.height as usize);
     let text: Vec<Line> = lines.into_iter().skip(scroll.min(max_scroll)).collect();
+    // Ligações clicáveis (Sobre)
+    for (y, line) in text.iter().enumerate().take(body.height as usize) {
+        let content: String = line.spans.iter().map(|s| s.content.as_ref()).collect();
+        if let Some(i) = tn3270_core::art::LINKS.iter().position(|u| content.trim() == *u) {
+            let w = (content.trim_end().chars().count() as u16).min(body.width);
+            hits.push((Rect::new(body.x, body.y + y as u16, w, 1), Hit::Dialog(Some(DHit::Link(i)))));
+        }
+    }
     f.render_widget(Paragraph::new(text).style(app.st(Ui::DialogText, Ui::Dialog)), body);
 }
 
@@ -716,7 +729,7 @@ impl ConnectForm {
             }
             DHit::Button(0) => self.submit(),
             DHit::Button(_) => Outcome::Close,
-            DHit::Tab(_) => Outcome::Keep,
+            DHit::Tab(_) | DHit::Link(_) => Outcome::Keep,
         }
     }
 

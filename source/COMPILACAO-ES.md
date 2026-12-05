@@ -64,8 +64,8 @@ Resultado en `dist\windows\`:
 
 | Archivo | Uso |
 |---|---|
-| `TN3270-Setup-1.4.1.exe` | Instalador (portugués, inglés, español, francés) |
-| `tn3270-1.4.1-windows-x64.zip` | Versión portátil, sin instalación |
+| `TN3270-Setup-1.5.0.exe` | Instalador (portugués, inglés, español, francés) |
+| `tn3270-1.5.0-windows-x64.zip` | Versión portátil, sin instalación |
 | `x64\` | Ejecutables sueltos |
 
 Opciones: `-SkipTests`, `-NoInstaller`, `-Arm64` (ver más abajo).
@@ -77,7 +77,7 @@ El instalador:
 
 ### 4. Instalar
 
-- **Con el instalador:** ejecute `TN3270-Setup-1.4.1.exe`.
+- **Con el instalador:** ejecute `TN3270-Setup-1.5.0.exe`.
 - **Versión portátil:** extraiga el `.zip` en una carpeta y ejecute `tn3270-gui.exe`.
 
 ### 5. Opcional
@@ -92,7 +92,7 @@ El instalador:
   ```powershell
   signtool sign /fd SHA256 /a /tr http://timestamp.digicert.com /td SHA256 dist\windows\x64\*.exe
   .\packaging\windows\build.ps1 -SkipTests
-  signtool sign /fd SHA256 /a /tr http://timestamp.digicert.com /td SHA256 dist\windows\TN3270-Setup-1.4.1.exe
+  signtool sign /fd SHA256 /a /tr http://timestamp.digicert.com /td SHA256 dist\windows\TN3270-Setup-1.5.0.exe
   ```
 - **Versión de terminal en Windows:** use **Windows Terminal** (colores de 24 bits, ratón y Alt+letra en los menús). Ctrl+Z abre `cmd.exe` (o `%COMSPEC%`); `exit` vuelve al emulador. Autocompletado en PowerShell:
   ```powershell
@@ -163,11 +163,11 @@ install -Dm644 packaging/tn3270-gui.svg ~/.local/share/icons/hicolor/scalable/ap
 
 ```bash
 # Debian / Ubuntu / Mint (Debian 10+, Ubuntu 20.04+)
-sudo apt install ./tn3270-tui_1.4.1-1_amd64.deb ./tn3270-gui_1.4.1-1_amd64.deb
+sudo apt install ./tn3270-tui_1.5.0-1_amd64.deb ./tn3270-gui_1.5.0-1_amd64.deb
 
 # Otras distribuciones (glibc 2.28+): Fedora, RHEL 8+, Arch, openSUSE
-tar xzf tn3270-1.4.1-linux-x86_64.tar.gz
-cd tn3270-1.4.1-linux-x86_64 && ./install.sh     # o: sudo PREFIX=/usr/local ./install.sh
+tar xzf tn3270-1.5.0-linux-x86_64.tar.gz
+cd tn3270-1.5.0-linux-x86_64 && ./install.sh     # o: sudo PREFIX=/usr/local ./install.sh
 ```
 
 Los paquetes también instalan el autocompletado (bash, zsh, fish) y la página de manual: `man tn3270`. Abra un terminal nuevo y pruebe `tn3270 --<Tab><Tab>`.

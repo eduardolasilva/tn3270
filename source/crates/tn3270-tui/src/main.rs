@@ -136,10 +136,12 @@ struct Cli {
 
 fn command(lang: Language) -> clap::Command {
     let banner = format!(
-        "{}\n\n  TN3270 v{} · {}",
+        "{}\n\n  TN3270 v{} · {}\n  {}\n  {}",
         tn3270_core::art::DINO,
         env!("CARGO_PKG_VERSION"),
-        trf(lang, "CreatedBy", &[&tn3270_core::art::AUTHOR])
+        trf(lang, "CreatedBy", &[&tn3270_core::art::AUTHOR]),
+        tn3270_core::art::REPO_URL,
+        tn3270_core::art::SOURCEFORGE_URL
     );
     Cli::command().before_help(banner).author(tn3270_core::art::AUTHOR)
 }

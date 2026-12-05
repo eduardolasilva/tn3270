@@ -11,25 +11,27 @@ IBM 3270 terminal emulator (TN3270 / TN3270E with TLS) for **Linux and Windows 1
 
 Both share the same core (`tn3270-core`): protocol, 3270 data stream, screen, EBCDIC, macros, profiles and translations. It is a port of the Windows edition (C#/WPF 1.2.1), with the same fixes and the same JSON macro format.
 
+Project: [GitHub](https://github.com/eduardolasilva/tn3270) · [SourceForge](https://sourceforge.net/projects/tn3270/)
+
 User interface in **Portuguese (PT and BR), English, Spanish and French**. By default it uses the system language (`LANG`).
 
 ## Installation
 
 > Full build and installation instructions for both systems: **[COMPILACAO-EN.md](COMPILACAO-EN.md)**.
 
-**Windows 10/11:** run `TN3270-Setup-1.4.1.exe` (created by `packaging\windows\build.ps1`), or extract `tn3270-1.4.1-windows-x64.zip`.
+**Windows 10/11:** run `TN3270-Setup-1.5.0.exe` (created by `packaging\windows\build.ps1`), or extract `tn3270-1.5.0-windows-x64.zip`.
 
 **Debian / Ubuntu / Mint** (Debian 10+, Ubuntu 20.04+):
 
 ```bash
-sudo apt install ./tn3270-tui_1.4.1-1_amd64.deb ./tn3270-gui_1.4.1-1_amd64.deb
+sudo apt install ./tn3270-tui_1.5.0-1_amd64.deb ./tn3270-gui_1.5.0-1_amd64.deb
 ```
 
 **Other distributions** (Fedora, Arch, openSUSE… with glibc ≥ 2.28):
 
 ```bash
-tar xzf tn3270-1.4.1-linux-x86_64.tar.gz
-cd tn3270-1.4.1-linux-x86_64
+tar xzf tn3270-1.5.0-linux-x86_64.tar.gz
+cd tn3270-1.5.0-linux-x86_64
 ./install.sh                          # installs into ~/.local
 sudo PREFIX=/usr/local ./install.sh   # or for all users
 ```
@@ -65,7 +67,7 @@ Options: `--model 2..5`, `--codepage 37|1140|284|1145|297|1147|500|1148|1047`, `
   - `mvs.example.com:23` — connects to that host.
 - **Shell (Ctrl+Z):** opens `$SHELL` without dropping the session; `exit` returns to the emulator (the `TN3270_SHELL` and `TN3270_HOST` variables are available).
 - **Dialogs:** connection (profile, host, port, LU, model, code page, TLS…), saved connections (Enter connects, E edits, Del deletes), PF1–PF24/PA/Clear/Attn keypad, macros, language.
-- **Help (Ctrl+G):** tabs Keys, Menus & commands, Command line and About (with the dinosaur and the author, Eduardo Silva).
+- **Help (Ctrl+G):** tabs Keys, Menus & commands, Command line and About (with the dinosaur, the author, Eduardo Silva, and the project links, clickable with the mouse).
 - Colors adapt to the terminal (24-bit, 256, 16 or `NO_COLOR`); on the Linux console (`TERM=linux`) only ASCII symbols are used. On an 80×24 terminal the 3270 screen takes the whole window and the status line is hidden.
 
 **Scripting (no screen):**
@@ -98,7 +100,8 @@ Menus in the style of Mocha TN3270:
 - **Edit:** copy, append, paste, select all.
 - **View:** toolbar and PF key bar, crosshair, hotspots, field highlighting, colors, font size, language.
 - **Tools:** macros (record, stop, run), strict keyboard lock, traffic log, configuration (export, import, reset).
-- **Help:** keyboard map, about.
+- **Help:** keyboard map, about (author and project links).
+- **Right mouse button** on the screen: Copy (the selection, or the whole screen), Append, Paste (into the field you clicked) and Select all.
 
 ## Keyboard map
 
@@ -120,7 +123,7 @@ Menus in the style of Mocha TN3270:
 | Mouse click / wheel | Position the cursor or click a hotspot (`F3=Exit`, `PF8`, `ENTER`…) / next or previous field |
 
 Differences between the editions:
-- **Graphical:** Shift+Enter = new line; Ctrl+C / Ctrl+V / Ctrl+A = copy / paste / select all; Ctrl+S = save screen; Ctrl+N = new connection; mouse drag = rectangular selection.
+- **Graphical:** Shift+Enter = new line; Ctrl+C / Ctrl+V / Ctrl+A = copy / paste / select all; Ctrl+S = save screen; Ctrl+N = new connection; mouse drag = rectangular selection; right button = Copy / Paste menu.
 - **Terminal:** Ctrl+J (or Shift+Enter on terminals with the kitty keyboard protocol) = new line; Ctrl+A / Alt+letter = menus; Ctrl+P = command palette; Ctrl+N = new connection; Ctrl+O = copy the screen (OSC 52, works over SSH and inside tmux); Ctrl+S = save screen; Ctrl+\\ = send the screen to a command; Ctrl+W = traffic log; Ctrl+Z = shell; Ctrl+Q / Ctrl+C = quit; Shift+drag = select text with the terminal itself.
 
 ## Files

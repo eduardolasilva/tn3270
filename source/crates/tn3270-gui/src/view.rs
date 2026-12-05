@@ -1,12 +1,22 @@
 //! Vista do terminal: desenho da grelha 3270, cursor, cruz, realce, hotspots e seleção retangular.
 
-use egui::{Align2, Color32, CursorIcon, FontId, Pos2, Rect, Sense, Stroke, Ui, Vec2};
+use egui::{Align2, Color32, CursorIcon, FontId, PointerButton, Pos2, Rect, Sense, Stroke, Ui, Vec2};
 use tn3270_core::config::Palette;
 use tn3270_core::consts::highlight;
 use tn3270_core::hotspot::{self, HotspotAction};
 use tn3270_core::ScreenSnapshot;
 
+/// Textos (já traduzidos) do menu de contexto do botão direito.
+pub struct ContextLabels {
+    pub copy: String,
+    pub append: String,
+    pub paste: String,
+    pub select_all: String,
+}
+
 pub struct ViewOptions {
+    pub labels: ContextLabels,
+    pub connected: bool,
     pub palette: Palette,
     pub cross_hair: bool,
     pub hotspots: bool,
@@ -20,12 +30,21 @@ pub enum ViewEvent {
     Hotspot(HotspotAction),
     /// +1 = campo seguinte, -1 = anterior.
     Wheel(i32),
+    /// Menu de contexto: copiar a seleção (ou o ecrã inteiro, se não houver seleção).
+    Copy {
+        append: bool,
+    },
+    /// Menu de contexto: colar; célula onde se clicou com o botão direito.
+    Paste(Option<(usize, usize)>),
+    SelectAll,
 }
 
 #[derive(Default)]
 pub struct TerminalView {
     drag_start: Option<(usize, usize)>,
     selection: Option<(usize, usize, usize, usize)>,
+    /// Célula do último clique com o botão direito (para "Colar aqui").
+    context_cell: Option<(usize, usize)>,
     scroll_acc: f32,
     origin: Pos2,
     cell: Vec2,
@@ -103,12 +122,12 @@ impl TerminalView {
             (rect.min.y + ((rect.height() - grid.y) / 2.0).max(0.0)).round(),
         );
 
-        // ---- rato
-        if response.drag_started() {
+        // ---- rato (a seleção só se faz com o botão esquerdo; o direito abre o menu de contexto)
+        if response.drag_started_by(PointerButton::Primary) {
             self.drag_start = ui.input(|i| i.pointer.press_origin()).and_then(|p| self.cell_at(p));
             self.selection = None;
         }
-        if response.dragged() {
+        if response.dragged_by(PointerButton::Primary) {
             if let (Some((r0, c0)), Some(p)) = (self.drag_start, response.interact_pointer_pos()) {
                 let (r1, c1) = self.cell_at_clamped(p);
                 self.selection = Some((r0, c0, r1, c1));
@@ -124,6 +143,28 @@ impl TerminalView {
                 });
             }
         }
+        if response.secondary_clicked() {
+            self.context_cell = response.interact_pointer_pos().and_then(|p| self.cell_at(p));
+        }
+        response.context_menu(|ui| {
+            if ui.button(format!("📋  {}", opts.labels.copy)).clicked() {
+                events.push(ViewEvent::Copy { append: false });
+                ui.close();
+            }
+            if ui.button(format!("     {}", opts.labels.append)).clicked() {
+                events.push(ViewEvent::Copy { append: true });
+                ui.close();
+            }
+            if ui.add_enabled(opts.connected, egui::Button::new(format!("📥  {}", opts.labels.paste))).clicked() {
+                events.push(ViewEvent::Paste(self.context_cell));
+                ui.close();
+            }
+            ui.separator();
+            if ui.button(format!("     {}", opts.labels.select_all)).clicked() {
+                events.push(ViewEvent::SelectAll);
+                ui.close();
+            }
+        });
         if response.hovered() {
             self.scroll_acc += ui.input(|i| i.smooth_scroll_delta.y);
             while self.scroll_acc <= -30.0 {

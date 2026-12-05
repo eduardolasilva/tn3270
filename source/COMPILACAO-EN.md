@@ -64,8 +64,8 @@ Output in `dist\windows\`:
 
 | File | Purpose |
 |---|---|
-| `TN3270-Setup-1.4.1.exe` | Installer (Portuguese, English, Spanish, French) |
-| `tn3270-1.4.1-windows-x64.zip` | Portable edition, no installation |
+| `TN3270-Setup-1.5.0.exe` | Installer (Portuguese, English, Spanish, French) |
+| `tn3270-1.5.0-windows-x64.zip` | Portable edition, no installation |
 | `x64\` | Plain executables |
 
 Options: `-SkipTests`, `-NoInstaller`, `-Arm64` (see below).
@@ -77,7 +77,7 @@ The installer:
 
 ### 4. Install
 
-- **With the installer:** run `TN3270-Setup-1.4.1.exe`.
+- **With the installer:** run `TN3270-Setup-1.5.0.exe`.
 - **Portable edition:** extract the `.zip` to a folder and run `tn3270-gui.exe`.
 
 ### 5. Optional
@@ -92,7 +92,7 @@ The installer:
   ```powershell
   signtool sign /fd SHA256 /a /tr http://timestamp.digicert.com /td SHA256 dist\windows\x64\*.exe
   .\packaging\windows\build.ps1 -SkipTests
-  signtool sign /fd SHA256 /a /tr http://timestamp.digicert.com /td SHA256 dist\windows\TN3270-Setup-1.4.1.exe
+  signtool sign /fd SHA256 /a /tr http://timestamp.digicert.com /td SHA256 dist\windows\TN3270-Setup-1.5.0.exe
   ```
 - **Terminal edition on Windows:** use **Windows Terminal** (24-bit colors, mouse and Alt+letter for the menus). Ctrl+Z opens `cmd.exe` (or `%COMSPEC%`); `exit` returns to the emulator. PowerShell completion:
   ```powershell
@@ -163,11 +163,11 @@ install -Dm644 packaging/tn3270-gui.svg ~/.local/share/icons/hicolor/scalable/ap
 
 ```bash
 # Debian / Ubuntu / Mint (Debian 10+, Ubuntu 20.04+)
-sudo apt install ./tn3270-tui_1.4.1-1_amd64.deb ./tn3270-gui_1.4.1-1_amd64.deb
+sudo apt install ./tn3270-tui_1.5.0-1_amd64.deb ./tn3270-gui_1.5.0-1_amd64.deb
 
 # Other distributions (glibc 2.28+): Fedora, RHEL 8+, Arch, openSUSE
-tar xzf tn3270-1.4.1-linux-x86_64.tar.gz
-cd tn3270-1.4.1-linux-x86_64 && ./install.sh     # or: sudo PREFIX=/usr/local ./install.sh
+tar xzf tn3270-1.5.0-linux-x86_64.tar.gz
+cd tn3270-1.5.0-linux-x86_64 && ./install.sh     # or: sudo PREFIX=/usr/local ./install.sh
 ```
 
 The packages also install shell completion (bash, zsh, fish) and the manual page: `man tn3270`. Open a new terminal and try `tn3270 --<Tab><Tab>`.

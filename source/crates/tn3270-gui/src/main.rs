@@ -18,7 +18,7 @@ use tn3270_core::macros::{self, MacroKey, MacroRecorder, MacroScript};
 use tn3270_core::platform;
 use tn3270_core::trace_log::TrafficLogger;
 use tn3270_core::{CodePage, InputResult, KeyboardLock, ScreenBuffer, ScreenModel, Session, SessionEvent, SessionState};
-use view::{TerminalView, ViewEvent, ViewOptions};
+use view::{ContextLabels, TerminalView, ViewEvent, ViewOptions};
 
 /// Windows: Direct3D 12 via wgpu (funciona em VMs e RDP sem OpenGL 3).
 /// `TN3270_RENDERER=glow` força OpenGL.
@@ -114,6 +114,7 @@ enum PathPurpose {
 enum Dialog {
     Connection(ConnectionForm),
     Message { title: String, text: String },
+    About { text: String },
     Path { purpose: PathPurpose, path: String, error: Option<String> },
     ConfirmReset,
 }
@@ -137,6 +138,8 @@ struct GuiApp {
     skip_text: bool,
     /// Havia um menu/popup aberto no fim da última passagem (o teclado pertence-lhe).
     popup_open: bool,
+    /// Foi pedido "Colar": o evento Paste chega na frame seguinte, eventualmente com um menu ainda aberto.
+    paste_pending: bool,
 }
 
 impl GuiApp {
@@ -158,6 +161,7 @@ impl GuiApp {
             title: String::new(),
             skip_text: false,
             popup_open: false,
+            paste_pending: false,
         };
         // Argumento: nome de perfil ou host[:porta]
         match arg {
@@ -282,6 +286,27 @@ impl GuiApp {
         self.ctx.copy_text(text);
         self.view.clear_selection();
         self.notify(self.t("ScreenCopied").into());
+    }
+
+    fn request_paste(&mut self, ctx: &egui::Context) {
+        self.paste_pending = true;
+        ctx.send_viewport_cmd(ViewportCommand::RequestPaste);
+    }
+
+    /// Entrega o texto colado pedido por menu (mesmo que um menu/popup ainda esteja a fechar).
+    fn deliver_pending_paste(&mut self, ctx: &egui::Context) {
+        if !self.paste_pending {
+            return;
+        }
+        let pasted: Vec<String> = ctx.input_mut(|i| {
+            let v = i.events.iter().filter_map(|e| if let Event::Paste(t) = e { Some(t.clone()) } else { None }).collect();
+            i.events.retain(|e| !matches!(e, Event::Paste(_)));
+            v
+        });
+        for t in pasted {
+            self.paste_pending = false;
+            self.type_text(&t.replace("\r\n", "\n"));
+        }
     }
 
     fn toggle_trace(&mut self) {
@@ -544,7 +569,7 @@ impl GuiApp {
                     ui.close();
                 }
                 if ui.button(format!("📥  {}", tr(l, "MenuPaste"))).clicked() {
-                    ui.ctx().send_viewport_cmd(ViewportCommand::RequestPaste);
+                    self.request_paste(ui.ctx());
                     ui.close();
                 }
                 ui.separator();
@@ -661,8 +686,7 @@ impl GuiApp {
                 }
                 if ui.button(format!("ℹ  {}", tr(l, "MenuAbout"))).clicked() {
                     let platform = format!("{} {} · egui", std::env::consts::OS, std::env::consts::ARCH);
-                    self.dialog = Some(Dialog::Message {
-                        title: tr(l, "MenuAbout").into(),
+                    self.dialog = Some(Dialog::About {
                         text: format!(
                             "{}\n\n{}\n\n{}",
                             tn3270_core::art::DINO,
@@ -690,7 +714,7 @@ impl GuiApp {
                 self.copy(false);
             }
             if ui.button("📥").on_hover_text(tr(l, "TipPaste")).clicked() {
-                ui.ctx().send_viewport_cmd(ViewportCommand::RequestPaste);
+                self.request_paste(ui.ctx());
             }
             if ui.button("💾").on_hover_text(tr(l, "TipSaveScreen")).clicked() {
                 self.open_path_dialog(PathPurpose::SaveScreen);
@@ -940,6 +964,23 @@ impl GuiApp {
                 });
                 keep.then_some(Dialog::Message { title, text })
             }
+            Dialog::About { text } => {
+                egui::Modal::new(egui::Id::unique("about")).show(ctx, |ui| {
+                    ui.set_max_width(640.0);
+                    ui.heading(tr(l, "MenuAbout"));
+                    ui.add_space(6.0);
+                    ui.label(RichText::new(&text).monospace());
+                    // Ligações do projeto, logo abaixo de "Criado por …"
+                    for url in tn3270_core::art::LINKS {
+                        ui.hyperlink(url);
+                    }
+                    ui.add_space(8.0);
+                    if ui.button(tr(l, "Close")).clicked() || ui.input(|i| i.key_pressed(Key::Enter) || i.key_pressed(Key::Escape)) {
+                        keep = false;
+                    }
+                });
+                keep.then_some(Dialog::About { text })
+            }
             Dialog::Path { purpose, mut path, error } => {
                 let mut confirm = false;
                 let open = matches!(purpose, PathPurpose::RunMacro | PathPurpose::ImportConfig);
@@ -1028,6 +1069,7 @@ impl eframe::App for GuiApp {
             self.title = title;
         }
 
+        self.deliver_pending_paste(&ctx);
         if self.dialog.is_none() && !self.popup_open && !egui::Popup::is_any_open(&ctx) {
             self.handle_keyboard(&ctx);
         }
@@ -1042,7 +1084,15 @@ impl eframe::App for GuiApp {
         egui::Panel::bottom("status").show(ui, |ui| self.status_bar(ui));
 
         let snap = self.session.as_ref().map(|s| s.snapshot());
+        let l = self.lang();
         let opts = ViewOptions {
+            labels: ContextLabels {
+                copy: tr(l, "MenuCopy").to_string(),
+                append: tr(l, "MenuAppend").to_string(),
+                paste: tr(l, "MenuPaste").to_string(),
+                select_all: tr(l, "MenuSelectAll").to_string(),
+            },
+            connected: self.session.as_ref().is_some_and(|s| s.is_connected()),
             palette: self.settings.palette,
             cross_hair: self.settings.cross_hair,
             hotspots: self.settings.hotspots,
@@ -1064,6 +1114,23 @@ impl eframe::App for GuiApp {
                 ViewEvent::Hotspot(HotspotAction::Aid(code)) => self.send_aid(code),
                 ViewEvent::Hotspot(HotspotAction::Url(url)) => ctx.open_url(egui::OpenUrl::new_tab(url)),
                 ViewEvent::Wheel(d) => self.nav(None, |s| if d > 0 { s.tab() } else { s.back_tab() }),
+                ViewEvent::Copy { append } => self.copy(append),
+                ViewEvent::Paste(at) => {
+                    // Cola onde se clicou com o botão direito, se for um campo de entrada
+                    if let (Some((r, c)), Some(s)) = (at, &self.session) {
+                        if s.snapshot().cell(r, c).is_input {
+                            s.with_screen(|b| b.set_cursor(r, c));
+                            self.recorder.cursor(r, c);
+                        }
+                    }
+                    self.request_paste(&ctx);
+                }
+                ViewEvent::SelectAll => {
+                    if let Some(s) = &self.session {
+                        let snap = s.snapshot();
+                        self.view.select_all(snap.rows, snap.cols);
+                    }
+                }
             }
         }
 
