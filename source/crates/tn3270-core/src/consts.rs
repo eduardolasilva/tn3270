@@ -79,7 +79,8 @@ pub mod sf {
     pub const ERASE_RESET: u8 = 0x03;
     pub const SET_REPLY_MODE: u8 = 0x09;
     pub const OUTBOUND_3270DS: u8 = 0x40;
-    pub const DATA_CHAIN: u8 = 0xD0;
+    /// File Transfer Data (IND$FILE em modo DFT).
+    pub const TRANSFER_DATA: u8 = 0xD0;
     pub const QUERY_REPLY: u8 = 0x81;
     pub const RP_QUERY: u8 = 0x02;
     pub const RP_QUERY_LIST: u8 = 0x03;

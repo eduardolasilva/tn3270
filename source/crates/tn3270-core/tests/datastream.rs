@@ -208,7 +208,8 @@ fn query_reply_well_formed() {
         }
         i += len;
     }
-    assert_eq!(codes, vec![0x80, 0x81, 0x86, 0x87, 0x88, 0xA6]);
+    assert_eq!(codes, vec![0x80, 0x81, 0x86, 0x87, 0x88, 0x95, 0xA6]);
+    assert!(d.queried, "Query marks the session as DFT-capable");
 }
 
 #[test]

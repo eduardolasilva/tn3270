@@ -58,6 +58,9 @@ pub enum Action {
     SetPalette(Palette),
     ChooseLanguage,
     // Ferramentas
+    FtSend,
+    FtReceive,
+    StartTransfer(Box<tn3270_core::ft::TransferRequest>),
     MacroRecord,
     MacroPlay,
     CommandPalette,
@@ -229,6 +232,9 @@ impl App {
                 title: tr(l, "TuiMenuTools"),
                 items: vec![
                     item(l, "TuiCommandPalette", "Ctrl+P", Action::CommandPalette),
+                    None,
+                    with(item(l, "FtSend", "", Action::FtSend), None, connected),
+                    with(item(l, "FtReceive", "", Action::FtReceive), None, connected),
                     None,
                     if recording {
                         item(l, "MenuMacroStop", "", Action::MacroRecord)

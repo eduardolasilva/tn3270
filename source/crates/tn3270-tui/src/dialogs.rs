@@ -46,6 +46,8 @@ pub enum Dialog {
     Viewer { title: String, lines: Vec<String>, scroll: usize },
     Help { tab: HelpTab, scroll: usize },
     Palette { input: TextInput, sel: usize },
+    Transfer(crate::ft_form::TransferForm),
+    TransferProgress(tn3270_core::ft::TransferHandle),
 }
 
 fn ctrl_char(k: &KeyEvent) -> Option<char> {
@@ -100,12 +102,19 @@ impl Dialog {
                     t.insert_str(first.trim());
                 }
             }
+            Dialog::Transfer(form) => form.paste(first),
             _ => {}
         }
     }
 
     pub fn handle_key(&mut self, k: &KeyEvent, app: &App) -> Outcome {
         // Ctrl+Q / Ctrl+C sai sempre (com confirmação se houver sessão)
+        // Durante a transferência o Esc cancela-a (não fecha a janela)
+        if let Dialog::TransferProgress(h) = self {
+            if !matches!(ctrl_char(k), Some('q' | 'c')) {
+                return crate::ft_form::handle_progress_key(h, k);
+            }
+        }
         if matches!(ctrl_char(k), Some('q' | 'c')) {
             return match self {
                 Dialog::Quit { .. } => Outcome::Act(Action::QuitNow),
@@ -127,6 +136,8 @@ impl Dialog {
                 Outcome::Keep
             }
             Dialog::Connect(form) => form.handle_key(k),
+            Dialog::Transfer(form) => form.handle_key(k, app.lang),
+            Dialog::TransferProgress(h) => crate::ft_form::handle_progress_key(h, k),
             Dialog::List { kind, items, sel, .. } => {
                 match k.code {
                     KeyCode::Enter => return items.get(*sel).map_or(Outcome::Keep, |i| Outcome::Act(i.2.clone())),
@@ -237,6 +248,7 @@ impl Dialog {
                 (Dialog::Quit { .. }, Some(DHit::Button(0))) => Outcome::Act(Action::QuitNow),
                 (Dialog::Quit { .. }, Some(DHit::Button(_))) => Outcome::Close,
                 (Dialog::Connect(form), Some(h)) => form.click(h),
+                (Dialog::Transfer(form), Some(h)) => form.click(h, app.lang),
                 (Dialog::List { items, sel, .. }, Some(DHit::Item(i))) => {
                     if *sel == i {
                         items.get(i).map_or(Outcome::Keep, |e| Outcome::Act(e.2.clone()))
@@ -291,6 +303,8 @@ impl Dialog {
                 );
             }
             Dialog::Connect(form) => form.draw(f, app, hits),
+            Dialog::Transfer(form) => form.draw(f, app, hits),
+            Dialog::TransferProgress(h) => crate::ft_form::draw_progress(f, app, h, hits),
             Dialog::List { kind, title, items, empty, sel } => {
                 let hint = if *kind == ListKind::Profiles { tr(l, "TuiProfilesHint") } else { tr(l, "TuiListHint") };
                 let w = items
@@ -403,7 +417,7 @@ pub fn frame(f: &mut Frame, app: &App, r: Rect, title: &str, footer: &str, warn:
     inner
 }
 
-fn buttons(f: &mut Frame, app: &App, row: Rect, labels: &[&str], focus: usize, hits: &mut Vec<(Rect, Hit)>) {
+pub(crate) fn buttons(f: &mut Frame, app: &App, row: Rect, labels: &[&str], focus: usize, hits: &mut Vec<(Rect, Hit)>) {
     let total: u16 = labels.iter().map(|l| l.chars().count() as u16 + 6).sum();
     let mut x = row.x + row.width.saturating_sub(total) / 2;
     for (i, label) in labels.iter().enumerate() {
@@ -418,7 +432,7 @@ fn buttons(f: &mut Frame, app: &App, row: Rect, labels: &[&str], focus: usize, h
     }
 }
 
-fn text_field(f: &mut Frame, app: &App, r: Rect, input: &TextInput, focused: bool) {
+pub(crate) fn text_field(f: &mut Frame, app: &App, r: Rect, input: &TextInput, focused: bool) {
     let (visible, cur) = input.view(r.width.saturating_sub(1) as usize);
     let style = if focused { app.st(Ui::BarText, Ui::Input).add_modifier(Modifier::UNDERLINED) } else { app.st(Ui::DialogText, Ui::Input) };
     f.render_widget(Paragraph::new(format!("{visible:<w$}", w = r.width as usize)).style(style), r);

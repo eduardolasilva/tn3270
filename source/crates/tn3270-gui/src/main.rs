@@ -3,6 +3,7 @@
 // Windows: sem janela de consola nas versões de release
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+mod ft_dialog;
 mod view;
 
 use egui::{Color32, Event, Key, Modifiers, RichText, ViewportCommand};
@@ -12,10 +13,12 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tn3270_core::config::{self, AppSettings, ConnectionProfile, Palette};
 use tn3270_core::consts::aid;
+use tn3270_core::ft::{Direction, TransferHandle};
 use tn3270_core::hotspot::HotspotAction;
 use tn3270_core::i18n::{tr, trf, Language};
 use tn3270_core::macros::{self, MacroKey, MacroRecorder, MacroScript};
 use tn3270_core::platform;
+use tn3270_core::session::SessionOptions;
 use tn3270_core::trace_log::TrafficLogger;
 use tn3270_core::{CodePage, InputResult, KeyboardLock, ScreenBuffer, ScreenModel, Session, SessionEvent, SessionState};
 use view::{ContextLabels, TerminalView, ViewEvent, ViewOptions};
@@ -117,6 +120,8 @@ enum Dialog {
     About { text: String },
     Path { purpose: PathPurpose, path: String, error: Option<String> },
     ConfirmReset,
+    Transfer(ft_dialog::TransferForm),
+    TransferProgress(TransferHandle),
 }
 
 // ---------------------------------------------------------------------- aplicação
@@ -209,7 +214,7 @@ impl GuiApp {
         let ctx = self.ctx.clone();
         let warning = self.warning.clone();
         let session = Session::start(
-            profile.to_options(self.settings.strict_keyboard_lock),
+            SessionOptions { dft_buffer_size: self.settings.dft_buffer_size, ..profile.to_options(self.settings.strict_keyboard_lock) },
             Arc::new(move |e| {
                 if let SessionEvent::Message(m) = e {
                     *warning.lock().unwrap() = Some(m);
@@ -286,6 +291,11 @@ impl GuiApp {
         self.ctx.copy_text(text);
         self.view.clear_selection();
         self.notify(self.t("ScreenCopied").into());
+    }
+
+    fn open_transfer(&mut self, direction: Direction) {
+        let form = ft_dialog::TransferForm::new(self.settings.file_transfer.clone(), direction, self.settings.dft_buffer_size);
+        self.dialog = Some(Dialog::Transfer(form));
     }
 
     fn request_paste(&mut self, ctx: &egui::Context) {
@@ -613,6 +623,18 @@ impl GuiApp {
             });
 
             ui.menu_button(tr(l, "MenuTools"), |ui| {
+                let can_transfer = self.session.as_ref().is_some_and(|s| s.is_connected());
+                ui.menu_button(format!("↕  {}", tr(l, "FtMenu")), |ui| {
+                    if ui.add_enabled(can_transfer, egui::Button::new(format!("⬆  {}", tr(l, "FtSend")))).clicked() {
+                        self.open_transfer(Direction::Send);
+                        ui.close();
+                    }
+                    if ui.add_enabled(can_transfer, egui::Button::new(format!("⬇  {}", tr(l, "FtReceive")))).clicked() {
+                        self.open_transfer(Direction::Receive);
+                        ui.close();
+                    }
+                });
+                ui.separator();
                 ui.menu_button(format!("⏺  {}", tr(l, "MenuMacro")), |ui| {
                     if ui.add_enabled(!self.recorder.is_recording(), egui::Button::new(tr(l, "MenuMacroStart"))).clicked() {
                         self.recorder.start();
@@ -1023,6 +1045,45 @@ impl GuiApp {
                 } else {
                     None
                 }
+            }
+            Dialog::Transfer(mut form) => {
+                let mut action = ft_dialog::FormAction::None;
+                egui::Modal::new(egui::Id::unique("file_transfer")).show(ctx, |ui| {
+                    action = form.show(ui, l);
+                });
+                match action {
+                    ft_dialog::FormAction::Cancel => None,
+                    ft_dialog::FormAction::None => Some(Dialog::Transfer(form)),
+                    ft_dialog::FormAction::Start => match form.validate(l) {
+                        None => Some(Dialog::Transfer(form)),
+                        Some(req) => {
+                            self.settings.file_transfer = req.clone();
+                            self.settings.dft_buffer_size = form.buffer_size;
+                            self.save_settings();
+                            let result = match &self.session {
+                                Some(s) => s.start_transfer(req),
+                                None => Err(tn3270_core::session::TransferStartError::NotConnected),
+                            };
+                            match result {
+                                Ok(handle) => Some(Dialog::TransferProgress(handle)),
+                                Err(e) => {
+                                    form.error = Some(ft_dialog::start_error_text(l, &e));
+                                    Some(Dialog::Transfer(form))
+                                }
+                            }
+                        }
+                    },
+                }
+            }
+            Dialog::TransferProgress(handle) => {
+                let mut open = true;
+                egui::Modal::new(egui::Id::unique("file_transfer_progress")).show(ctx, |ui| {
+                    open = ft_dialog::show_progress(ui, l, &handle);
+                });
+                if !handle.status().is_finished() {
+                    ctx.request_repaint_after(Duration::from_millis(150));
+                }
+                open.then_some(Dialog::TransferProgress(handle))
             }
             Dialog::ConfirmReset => {
                 let mut yes = false;

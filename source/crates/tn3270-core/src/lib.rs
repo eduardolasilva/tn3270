@@ -11,6 +11,7 @@ pub mod config;
 pub mod consts;
 pub mod datastream;
 pub mod ebcdic;
+pub mod ft;
 pub mod hotspot;
 pub mod i18n;
 mod i18n_table;

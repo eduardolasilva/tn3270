@@ -264,7 +264,9 @@ fn describe_structured_fields(out: &mut String, mut d: &[u8], cols: usize, cp: C
                     }
                 }
             }
-            sf::DATA_CHAIN => out.push_str("DATA CHAIN (IND$FILE/DFT – not supported)"),
+            sf::TRANSFER_DATA => {
+                let _ = write!(out, "FILE TRANSFER {}", ft_request_name(&d[..len]));
+            }
             _ => out.push_str("(ignored)"),
         }
         d = &d[len..];
@@ -275,6 +277,10 @@ fn describe_structured_fields(out: &mut String, mut d: &[u8], cols: usize, cp: C
 pub fn describe_terminal_to_host(record: &[u8], cols: usize, cp: CodePage) -> String {
     let Some(&first) = record.first() else { return "    (empty)".into() };
     let mut out = String::from("    ");
+    if first == aid::STRUCTURED_FIELD && record.get(3) == Some(&sf::TRANSFER_DATA) {
+        let _ = write!(out, "FILE TRANSFER {}", ft_reply_name(&record[1..]));
+        return out;
+    }
     if first == aid::STRUCTURED_FIELD {
         out.push_str("QUERY REPLY:");
         let mut d = &record[1..];
@@ -314,4 +320,45 @@ pub fn describe_terminal_to_host(record: &[u8], cols: usize, cp: CodePage) -> St
         let _ = write!(out, " '{text}'");
     }
     out
+}
+
+fn be16(d: &[u8], at: usize) -> u16 {
+    u16::from_be_bytes([d.get(at).copied().unwrap_or(0), d.get(at + 1).copied().unwrap_or(0)])
+}
+
+/// Pedido IND$FILE (DFT) do host.
+fn ft_request_name(sf: &[u8]) -> String {
+    match be16(sf, 3) {
+        0x0012 => {
+            let n = sf.len().saturating_sub(7);
+            format!("OPEN '{}'", String::from_utf8_lossy(&sf[n..]).trim_end())
+        }
+        0x4112 => "CLOSE".into(),
+        0x4511 => "SET CURSOR".into(),
+        0x4611 => "GET".into(),
+        0x4711 => "INSERT".into(),
+        0x4704 => format!("DATA ({} bytes)", be16(sf, 8).saturating_sub(5)),
+        t => format!("request {t:04X}"),
+    }
+}
+
+/// Resposta IND$FILE (DFT) do terminal.
+fn ft_reply_name(sf: &[u8]) -> String {
+    match be16(sf, 3) {
+        0x0009 => "OPEN ACK".into(),
+        0x4109 => "CLOSE ACK".into(),
+        0x4705 => format!(
+            "DATA ACK (record {})",
+            u32::from_be_bytes([
+                sf.get(7).copied().unwrap_or(0),
+                sf.get(8).copied().unwrap_or(0),
+                sf.get(9).copied().unwrap_or(0),
+                sf.get(10).copied().unwrap_or(0)
+            ])
+        ),
+        0x4605 => format!("DATA ({} bytes)", be16(sf, 14).saturating_sub(5)),
+        0x4608 if be16(sf, 7) == 0x2200 => "END OF FILE".into(),
+        t if t & 0xFF == 0x08 => "ERROR (transfer cancelled)".into(),
+        t => format!("reply {t:04X}"),
+    }
 }

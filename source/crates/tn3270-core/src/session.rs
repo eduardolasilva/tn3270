@@ -6,6 +6,7 @@
 use crate::consts::aid;
 use crate::datastream::DataStreamProcessor;
 use crate::ebcdic::CodePage;
+use crate::ft::{Transfer, TransferHandle, TransferOutcome, TransferRequest};
 use crate::screen::{InputResult, KeyboardLock, ScreenBuffer, ScreenModel};
 use crate::snapshot::ScreenSnapshot;
 use crate::trace_log::TrafficLogger;
@@ -100,6 +101,8 @@ pub struct SessionOptions {
     pub connect_timeout: Duration,
     /// Keep-alive Telnet NOP (zero desativa).
     pub keepalive: Duration,
+    /// Tamanho do bloco DFT anunciado ao host para transferências IND$FILE.
+    pub dft_buffer_size: u16,
 }
 
 impl Default for SessionOptions {
@@ -117,6 +120,7 @@ impl Default for SessionOptions {
             strict_keyboard_lock: false,
             connect_timeout: Duration::from_secs(15),
             keepalive: Duration::from_secs(60),
+            dft_buffer_size: crate::ft::DEFAULT_BUFFER_SIZE,
         }
     }
 }
@@ -138,6 +142,41 @@ pub enum SessionEvent {
 }
 
 pub type Listener = Arc<dyn Fn(SessionEvent) + Send + Sync>;
+
+/// Motivo pelo qual uma transferência de ficheiros não pôde começar.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum TransferStartError {
+    NotConnected,
+    /// Já há uma transferência em curso.
+    Busy,
+    /// O host não pediu a Query Reply: não usará DFT (o modo CUT não é suportado).
+    NoDft,
+    KeyboardLocked,
+    /// O cursor não está numa linha de comandos (campo de entrada).
+    NoInputField,
+    FieldTooSmall {
+        needed: usize,
+        available: usize,
+    },
+    /// Erro no ficheiro local.
+    Local(String),
+}
+
+impl std::fmt::Display for TransferStartError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            TransferStartError::NotConnected => write!(f, "not connected"),
+            TransferStartError::Busy => write!(f, "a file transfer is already running"),
+            TransferStartError::NoDft => write!(f, "the host did not query the terminal: DFT file transfer is not available"),
+            TransferStartError::KeyboardLocked => write!(f, "keyboard locked"),
+            TransferStartError::NoInputField => write!(f, "the cursor is not on a command line"),
+            TransferStartError::FieldTooSmall { needed, available } => {
+                write!(f, "the command line is too short ({available} characters, {needed} needed)")
+            }
+            TransferStartError::Local(e) => write!(f, "{e}"),
+        }
+    }
+}
 
 struct Terminal {
     screen: ScreenBuffer,
@@ -229,7 +268,8 @@ impl Session {
         let mut screen = ScreenBuffer::new(options.model, options.code_page);
         screen.keyboard_lock = KeyboardLock::NotConnected;
         screen.lock_on_operator_error = options.strict_keyboard_lock;
-        let ds = DataStreamProcessor::new(options.extended_color);
+        let mut ds = DataStreamProcessor::new(options.extended_color);
+        ds.dft_buffer_size = options.dft_buffer_size.clamp(crate::ft::MIN_BUFFER_SIZE, crate::ft::MAX_BUFFER_SIZE);
         let shared = Arc::new(Shared {
             options,
             term: Mutex::new(Terminal { screen, ds }),
@@ -336,6 +376,61 @@ impl Session {
         let log_framed = log_copy.map(|c| frame_3270(&self.shared, &c)).unwrap_or_else(|| framed.clone());
         self.shared.log_record("TERM->HOST", &log_framed, false);
         self.tx.send(Command::Send(escape_record(&framed))).is_ok()
+    }
+
+    /// Inicia uma transferência IND$FILE: escreve o comando na linha de comandos atual e prime ENTER.
+    /// O progresso lê-se no [`TransferHandle`] devolvido.
+    pub fn start_transfer(&self, req: TransferRequest) -> Result<TransferHandle, TransferStartError> {
+        if !self.is_connected() {
+            return Err(TransferStartError::NotConnected);
+        }
+        let command = req.command();
+        let handle = {
+            let mut t = lock(&self.shared.term);
+            let Terminal { screen, ds } = &mut *t;
+            if ds.transfer.as_ref().is_some_and(|t| !t.is_finished()) {
+                return Err(TransferStartError::Busy);
+            }
+            if !ds.queried {
+                return Err(TransferStartError::NoDft);
+            }
+            if screen.keyboard_lock != KeyboardLock::Unlocked {
+                return Err(TransferStartError::KeyboardLocked);
+            }
+            // Primeiro a linha de comandos (sem efeitos no ficheiro local), depois o ficheiro
+            let Some(field_len) = screen.prime_input_field() else {
+                return Err(TransferStartError::NoInputField);
+            };
+            if field_len < command.chars().count() {
+                return Err(TransferStartError::FieldTooSmall { needed: command.chars().count(), available: field_len });
+            }
+            let (transfer, handle) = Transfer::new(req, screen.code_page, ds.dft_buffer_size).map_err(TransferStartError::Local)?;
+            // O "$" de IND$FILE tem de ser o EBCDIC X'5B' em qualquer página de código
+            let dollar = crate::ebcdic::to_unicode(0x5B, screen.code_page);
+            for ch in command.chars() {
+                let ch = if ch == '$' { dollar } else { ch };
+                if screen.type_character(ch) != InputResult::Accepted {
+                    return Err(TransferStartError::NoInputField);
+                }
+            }
+            ds.transfer = Some(transfer);
+            handle
+        };
+        if let Some(log) = self.shared.trace() {
+            log.note(&format!("FILE TRANSFER: {command}"));
+        }
+        self.shared.notify(SessionEvent::ScreenChanged);
+        if !self.send_aid(aid::ENTER) {
+            if let Some(t) = lock(&self.shared.term).ds.transfer.as_mut() {
+                t.finish(TransferOutcome::LocalError("ENTER not sent".into()));
+            }
+        }
+        Ok(handle)
+    }
+
+    /// O host suporta transferências DFT nesta sessão (pediu a Query Reply)?
+    pub fn transfer_available(&self) -> bool {
+        self.is_connected() && lock(&self.shared.term).ds.queried
     }
 
     /// ATTN: Telnet Interrupt Process (RFC 1576/2355).
@@ -879,6 +974,21 @@ fn run(p: &mut Protocol, rx: &Receiver<Command>) -> Option<String> {
                 Ok(Command::Close) | Err(TryRecvError::Disconnected) => return None,
                 Err(TryRecvError::Empty) => break,
             }
+        }
+
+        // Transferência IND$FILE: tempo esgotado no arranque / cancelamento antes de começar
+        let finished_now = {
+            let mut t = lock(&p.shared.term);
+            match t.ds.transfer.as_mut() {
+                Some(tr) if !tr.is_finished() => {
+                    tr.poll();
+                    tr.is_finished()
+                }
+                _ => false,
+            }
+        };
+        if finished_now {
+            p.shared.notify(SessionEvent::ScreenChanged);
         }
 
         if !keepalive.is_zero() && last_keepalive.elapsed() >= keepalive {

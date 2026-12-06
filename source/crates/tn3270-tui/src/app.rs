@@ -3,6 +3,7 @@
 use crate::actions::{Action, HelpTab};
 use crate::colors::ColorMode;
 use crate::dialogs::{ConnectForm, Dialog, ListKind, Outcome};
+use crate::ft_form::TransferForm;
 use crate::text_input::TextInput;
 use crate::ui::{Hit, MenuState};
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
@@ -13,10 +14,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use tn3270_core::config::{self, AppSettings, ConnectionProfile, Palette};
 use tn3270_core::consts::aid;
+use tn3270_core::ft::Direction;
 use tn3270_core::hotspot::{self, HotspotAction};
 use tn3270_core::i18n::{tr, trf, Language};
 use tn3270_core::macros::{self, MacroKey, MacroRecorder, MacroScript};
 use tn3270_core::platform;
+use tn3270_core::session::{SessionOptions, TransferStartError};
 use tn3270_core::trace_log::TrafficLogger;
 use tn3270_core::{InputResult, KeyboardLock, ScreenBuffer, Session, SessionEvent, SessionState};
 
@@ -143,7 +146,7 @@ impl App {
         let w = self.warning.clone();
         *self.warning.lock().unwrap() = None;
         let session = Session::start(
-            profile.to_options(self.strict),
+            SessionOptions { dft_buffer_size: self.settings.dft_buffer_size, ..profile.to_options(self.strict) },
             Arc::new(move |e| {
                 match e {
                     SessionEvent::Message(m) => *w.lock().unwrap() = Some(m),
@@ -426,6 +429,28 @@ impl App {
             Action::SetLanguage(lg) => {
                 self.lang = lg;
                 self.save_settings();
+            }
+            Action::FtSend | Action::FtReceive => {
+                if self.is_connected() {
+                    let dir = if action == Action::FtSend { Direction::Send } else { Direction::Receive };
+                    self.dialog = Some(Dialog::Transfer(TransferForm::new(self.settings.file_transfer.clone(), dir)));
+                }
+            }
+            Action::StartTransfer(req) => {
+                self.settings.file_transfer = (*req).clone();
+                self.save_settings();
+                let result = match &self.session {
+                    Some(s) => s.start_transfer((*req).clone()),
+                    None => Err(TransferStartError::NotConnected),
+                };
+                match result {
+                    Ok(handle) => self.dialog = Some(Dialog::TransferProgress(handle)),
+                    Err(e) => {
+                        let mut form = TransferForm::from_request((*req).clone());
+                        form.error = Some(crate::ft_form::start_error_text(l, &e));
+                        self.dialog = Some(Dialog::Transfer(form));
+                    }
+                }
             }
             Action::MacroRecord => {
                 if self.recorder.is_recording() {

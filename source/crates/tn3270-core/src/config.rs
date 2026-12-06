@@ -45,6 +45,7 @@ impl Default for ConnectionProfile {
 }
 
 impl ConnectionProfile {
+    /// Opções de sessão; o tamanho do bloco DFT vem das preferências (`AppSettings::dft_buffer_size`).
     pub fn to_options(&self, strict_keyboard_lock: bool) -> SessionOptions {
         SessionOptions {
             host: self.host.trim().to_string(),
@@ -137,6 +138,10 @@ pub struct AppSettings {
     pub strict_keyboard_lock: bool,
     /// 0 = automático (ajusta à janela).
     pub font_size: f32,
+    /// Últimas opções usadas na transferência de ficheiros (IND$FILE).
+    pub file_transfer: crate::ft::TransferRequest,
+    /// Tamanho do bloco DFT anunciado ao host (256–32767).
+    pub dft_buffer_size: u16,
 }
 
 impl Default for AppSettings {
@@ -152,6 +157,8 @@ impl Default for AppSettings {
             show_pf_bar: true,
             strict_keyboard_lock: false,
             font_size: 0.0,
+            file_transfer: crate::ft::TransferRequest::default(),
+            dft_buffer_size: crate::ft::DEFAULT_BUFFER_SIZE,
         }
     }
 }

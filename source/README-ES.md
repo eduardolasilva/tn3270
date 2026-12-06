@@ -19,19 +19,19 @@ Interfaz en **portugués (PT y BR), inglés, español y francés**. De forma pre
 
 > Instrucciones completas de compilación e instalación en ambos sistemas: **[COMPILACAO-ES.md](COMPILACAO-ES.md)**.
 
-**Windows 10/11:** ejecute `TN3270-Setup-1.5.0.exe` (generado por `packaging\windows\build.ps1`), o extraiga `tn3270-1.5.0-windows-x64.zip`.
+**Windows 10/11:** ejecute `TN3270-Setup-1.6.0.exe` (generado por `packaging\windows\build.ps1`), o extraiga `tn3270-1.6.0-windows-x64.zip`.
 
 **Debian / Ubuntu / Mint** (Debian 10+, Ubuntu 20.04+):
 
 ```bash
-sudo apt install ./tn3270-tui_1.5.0-1_amd64.deb ./tn3270-gui_1.5.0-1_amd64.deb
+sudo apt install ./tn3270-tui_1.6.0-1_amd64.deb ./tn3270-gui_1.6.0-1_amd64.deb
 ```
 
 **Otras distribuciones** (Fedora, Arch, openSUSE… con glibc ≥ 2.28):
 
 ```bash
-tar xzf tn3270-1.5.0-linux-x86_64.tar.gz
-cd tn3270-1.5.0-linux-x86_64
+tar xzf tn3270-1.6.0-linux-x86_64.tar.gz
+cd tn3270-1.6.0-linux-x86_64
 ./install.sh                          # instala en ~/.local
 sudo PREFIX=/usr/local ./install.sh   # o para todos los usuarios
 ```
@@ -99,9 +99,34 @@ Menús al estilo de Mocha TN3270:
 - **Archivo:** nueva conexión, conexiones recientes, desconectar, guardar pantalla como texto, salir.
 - **Edición:** copiar, anexar, pegar, seleccionar todo.
 - **Ver:** barras de herramientas y de teclas PF, cruz, hotspots, resaltado de campos, colores, tamaño de letra, idioma.
-- **Herramientas:** macros (grabar, detener, ejecutar), bloqueo estricto del teclado, registro de tráfico, configuración (exportar, importar, restablecer).
+- **Herramientas:** transferencia de archivos (enviar/recibir, IND$FILE), macros (grabar, detener, ejecutar), bloqueo estricto del teclado, registro de tráfico, configuración (exportar, importar, restablecer).
 - **Ayuda:** mapa de teclado, acerca de (autor y enlaces del proyecto).
 - **Botón derecho del ratón** sobre la pantalla: Copiar (la selección, o toda la pantalla), Anexar, Pegar (en el campo donde se hizo clic) y Seleccionar todo.
+
+## Transferencia de archivos (IND$FILE)
+
+Menú **Herramientas → Transferencia de archivos** (en ambas versiones):
+- **Enviar archivo al mainframe IBM…** (`IND$FILE PUT`)
+- **Recibir archivo del mainframe IBM…** (`IND$FILE GET`)
+
+Funciona como en PCOMM, x3270 o Extra!: el emulador escribe el comando `IND$FILE` en la línea de comandos del host y pulsa ENTER; el programa IND$FILE del host intercambia los datos con el terminal mediante campos estructurados (protocolo **DFT**, Write Structured Field `0xD0`).
+
+1. En el host, vaya a una línea de comandos: **TSO READY**, **opción 6 de ISPF** o **CMS Ready** (en CICS, la transacción IND$FILE).
+2. Elija el archivo local y el archivo en el host: TSO `'USER.DATOS'` o `JCL(MIEMBRO)`; CMS `NOMBRE TIPO A`; CICS `NOMBRE`.
+3. Modo **Texto** (ASCII con finales de línea CR/LF; de forma predeterminada convierte con la página de códigos de la sesión para que los acentos sean correctos, y el archivo local queda en UTF-8) o **Binario** (sin conversión).
+4. Al enviar a TSO/CMS puede definir el nuevo data set: RECFM, LRECL, BLKSIZE y espacio (pistas, cilindros o bloques). El comando generado se muestra antes de transferir.
+
+Durante la transferencia se ve el progreso y se puede cancelar (Esc en la versión de terminal). Al final aparece el mensaje del host (`TRANS03 File transfer complete` = éxito).
+
+En la versión de terminal, Tab en el campo del archivo local completa la ruta como en bash. También se puede transferir sin pantalla, desde scripts:
+
+```bash
+tn3270 -P Hercules --put prog.cbl "'IBMUSER.COBOL(PROG)'"
+tn3270 -P Hercules --get "'IBMUSER.JCL(PRUEBA)'" prueba.jcl --replace
+tn3270 -P Hercules --put datos.bin "'IBMUSER.BIN'" --binary --ft-options "RECFM(U)"
+```
+
+Requisitos: el host tiene que pedir la *Query Reply* al terminal (el emulador anuncia el soporte DFT/DDM; el antiguo modo CUT no está soportado). El tamaño del bloque DFT (4096 de forma predeterminada) se cambia en el diálogo de la versión gráfica y se aplica en la siguiente conexión.
 
 ## Mapa de teclado
 
@@ -145,7 +170,7 @@ Diferencias entre versiones:
 Vea **[COMPILACAO-ES.md](COMPILACAO-ES.md)**. En resumen:
 
 ```bash
-cargo test --workspace     # 57 pruebas (incluye un host TN3270E simulado y TLS)
+cargo test --workspace     # 65 pruebas (incluye un host TN3270E simulado y TLS)
 cargo build --release      # target/release/tn3270[.exe] y tn3270-gui[.exe]
 ```
 
@@ -162,6 +187,7 @@ crates/tn3270-core/   biblioteca compartida (sin interfaz)
   src/snapshot.rs       copia inmutable para dibujar
   src/ebcdic.rs         9 páginas de códigos (tablas oficiales)
   src/hotspot.rs        PF/PA/ENTER/CLEAR/URLs pulsables
+  src/ft.rs             IND$FILE (DFT)
   src/macros.rs         macros JSON (compatibles con la versión Windows)
   src/config.rs         perfiles y preferencias
   src/i18n.rs           traducciones (generado por tools/gen_i18n_rs.py)
@@ -177,7 +203,7 @@ tools/                host simulado, generador de traducciones
 
 ## Limitaciones conocidas
 
-- **IND$FILE** (transferencia de archivos) no está implementado: requiere el protocolo DFT (structured field `0xD0`).
+- **IND$FILE:** solo el modo DFT (campos estructurados); el antiguo modo CUT (sin flujo de datos extendido) no está soportado.
 - **Impresión:** la versión gráfica guarda la pantalla como texto (Ctrl+S), que se puede imprimir (`lp` en Linux, Bloc de notas en Windows). No hay impresión directa.
 - Sin DBCS (páginas de códigos asiáticas), impresoras 3287 ni las funciones `BIND-IMAGE`/`SYSREQ` de TN3270E.
 - En la versión de terminal, Mayús+F1–F12 depende de que el emulador de terminal envíe esas teclas. Como alternativa, también funcionan F13–F24.

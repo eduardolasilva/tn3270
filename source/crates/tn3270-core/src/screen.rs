@@ -387,6 +387,49 @@ impl ScreenBuffer {
         }
     }
 
+    /// Prepara o campo de entrada atual para receber um comando (como o `kybd_prime` do x3270):
+    /// move o cursor para o início do campo (ou do próximo campo desprotegido), apaga-o e
+    /// devolve o seu comprimento. `None` = teclado bloqueado ou nenhum campo de entrada.
+    pub fn prime_input_field(&mut self) -> Option<usize> {
+        if self.keyboard_lock != KeyboardLock::Unlocked {
+            return None;
+        }
+        let size = self.size();
+        if !self.is_formatted() {
+            // Ecrã sem campos: usa os nulos/espaços a partir do cursor
+            let mut len = 0;
+            let mut b = self.cursor;
+            while matches!(self.cells[b].data, 0x00 | 0x40) {
+                len += 1;
+                b = self.next(b);
+                if b == self.cursor {
+                    break;
+                }
+            }
+            return (len > 1).then_some(len - 1);
+        }
+        let start = match self.find_field_attribute(self.cursor) {
+            Some(f) if f != self.cursor && !fa::is_protected(self.cells[f].attr) && !self.cells[self.cursor].is_fa => self.next(f),
+            _ => {
+                let n = self.find_next_unprotected_field(self.cursor);
+                if n == 0 && !self.is_editable_position(0) {
+                    return None;
+                }
+                n
+            }
+        };
+        self.cursor = start;
+        let mut len = 0;
+        let mut b = start;
+        while !self.cells[b].is_fa && len < size {
+            self.cells[b].data = 0;
+            self.cells[b].ge = false;
+            len += 1;
+            b = self.next(b);
+        }
+        Some(len)
+    }
+
     pub fn tab(&mut self) {
         self.cursor = if self.is_formatted() { self.find_next_unprotected_field(self.cursor) } else { 0 };
     }

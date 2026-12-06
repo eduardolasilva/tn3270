@@ -2,12 +2,13 @@
 
 use crate::address;
 use crate::consts::{aid, color, commands, ext_attr, highlight, orders, sf, wcc};
+use crate::ft::{self, Transfer};
 use crate::screen::{fa, KeyboardLock, ScreenBuffer, ScreenCell, DEFAULT_COLUMNS, DEFAULT_ROWS};
 
-const SUPPORTED_QUERY_REPLIES: [u8; 5] = [0x81, 0x86, 0x87, 0x88, 0xA6];
+const SUPPORTED_QUERY_REPLIES: [u8; 6] = [0x81, 0x86, 0x87, 0x88, 0x95, 0xA6];
 
 /// Estado do processador (avisos, alarme). Opera sobre um [`ScreenBuffer`] passado em cada chamada.
-#[derive(Debug, Default)]
+#[derive(Default)]
 pub struct DataStreamProcessor {
     /// Terminal a cores (3279) – afeta a Query Reply de cor.
     pub extended_color: bool,
@@ -16,11 +17,23 @@ pub struct DataStreamProcessor {
     /// Anomalias do fluxo de dados (o chamador limpa).
     pub warnings: Vec<String>,
     growth_reported: bool,
+    /// Tamanho do bloco DFT anunciado na Query Reply DDM (0x95).
+    pub dft_buffer_size: u16,
+    /// O host pediu a Query Reply (logo sabe que o terminal suporta DFT/IND$FILE).
+    pub queried: bool,
+    /// Transferência IND$FILE em curso (ou a última, já terminada).
+    pub transfer: Option<Transfer>,
+}
+
+impl std::fmt::Debug for DataStreamProcessor {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DataStreamProcessor").field("queried", &self.queried).field("transfer", &self.transfer.is_some()).finish()
+    }
 }
 
 impl DataStreamProcessor {
     pub fn new(extended_color: bool) -> Self {
-        DataStreamProcessor { extended_color, ..Default::default() }
+        DataStreamProcessor { extended_color, dft_buffer_size: ft::DEFAULT_BUFFER_SIZE, ..Default::default() }
     }
 
     /// Processa um registo (comando + dados). Devolve dados a enviar ao host, se houver.
@@ -31,11 +44,21 @@ impl DataStreamProcessor {
             commands::ERASE_WRITE => self.execute_write(s, body, true, false),
             commands::ERASE_WRITE_ALTERNATE => self.execute_write(s, body, true, true),
             commands::READ_BUFFER => return Some(self.build_read_buffer(s, s.last_aid)),
+            commands::READ_MODIFIED | commands::READ_MODIFIED_ALL if s.last_aid == aid::STRUCTURED_FIELD => {
+                // Durante um envio IND$FILE, o host pode pedir de novo o último bloco
+                if let Some(saved) = self.transfer.as_ref().and_then(|t| t.saved_reply.clone()) {
+                    return Some(saved);
+                }
+                return Some(self.build_read_modified(s, s.last_aid, commands::normalize(first) == commands::READ_MODIFIED_ALL, false));
+            }
             commands::READ_MODIFIED => return Some(self.build_read_modified(s, s.last_aid, false, false)),
             commands::READ_MODIFIED_ALL => return Some(self.build_read_modified(s, s.last_aid, true, false)),
             commands::ERASE_ALL_UNPROTECTED => s.erase_all_unprotected(),
             commands::WRITE_STRUCTURED_FIELD => return self.process_structured_fields(s, body),
             _ => {}
+        }
+        if let Some(t) = self.transfer.as_mut() {
+            t.note_keyboard(s.keyboard_lock == KeyboardLock::Unlocked);
         }
         None
     }
@@ -387,8 +410,19 @@ impl DataStreamProcessor {
             let body = &d[3..len];
             match id {
                 sf::READ_PARTITION => {
+                    if matches!(body.get(1), Some(&sf::RP_QUERY) | Some(&sf::RP_QUERY_LIST)) {
+                        self.queried = true;
+                    }
                     if reply.is_none() {
                         reply = self.read_partition(s, body);
+                    }
+                }
+                sf::TRANSFER_DATA => {
+                    if let Some(t) = self.transfer.as_mut() {
+                        if let Some(r) = t.handle_sf(&d[..len]) {
+                            s.last_aid = aid::STRUCTURED_FIELD;
+                            reply.get_or_insert(r);
+                        }
                     }
                 }
                 sf::ERASE_RESET => s.erase_all(body.first().is_some_and(|f| f & 0x80 != 0)),
@@ -402,7 +436,7 @@ impl DataStreamProcessor {
                         _ => {}
                     }
                 }
-                _ => {} // SetReplyMode, ResetPartition: aceites; DataChain (IND$FILE) não suportado
+                _ => {} // SetReplyMode, ResetPartition: aceites
             }
             d = &d[len..];
         }
@@ -495,6 +529,7 @@ impl DataStreamProcessor {
                 highlight::INTENSIFY,
             ],
             0x88 => vec![0x00, 0x01, 0x02],
+            0x95 => ft::ddm_query_reply_payload(self.dft_buffer_size),
             0xA6 => vec![
                 0x00,
                 0x00,

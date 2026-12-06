@@ -5,6 +5,7 @@ mod app;
 mod batch;
 mod colors;
 mod dialogs;
+mod ft_form;
 mod term;
 mod text_input;
 mod ui;
@@ -21,10 +22,18 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use term::TermFeatures;
 use tn3270_core::config::{self, AppSettings, ConnectionProfile, Palette};
+use tn3270_core::ft::{Direction, HostType, TransferRequest};
 use tn3270_core::i18n::{trf, Language};
 use tn3270_core::macros::MacroScript;
 use tn3270_core::trace_log::TrafficLogger;
 use tn3270_core::{CodePage, ScreenModel};
+
+#[derive(Clone, Copy, Debug, ValueEnum)]
+enum HostSystemArg {
+    Tso,
+    Vm,
+    Cics,
+}
 
 #[derive(Clone, Copy, Debug, ValueEnum)]
 enum PaletteArg {
@@ -42,8 +51,13 @@ Inside the emulator:
   Ctrl+N  new connection              Ctrl+Z  shell (type 'exit' to return)
   Ctrl+G  help                        Ctrl+Q / Ctrl+C  quit
 
+File transfer (IND$FILE, the cursor must be on a TSO/CMS command line – use --macro to get there):
+  tn3270 -P Hercules --put prog.cbl \"'IBMUSER.COBOL(PROG)'\"
+  tn3270 -P Hercules --get \"'IBMUSER.JCL(TESTE)'\" teste.jcl --replace
+  tn3270 -P Hercules --put dados.bin \"'IBMUSER.BIN'\" --binary --ft-options \"RECFM(U)\"
+
 Batch mode (--batch) exit codes:
-  0 ok · 1 connection failed · 2 usage error · 3 timeout · 4 macro failed
+  0 ok · 1 connection failed · 2 usage error · 3 timeout · 4 macro failed · 5 file transfer failed
 
 Environment: NO_COLOR, COLORTERM, TERM, SHELL. Settings are shared with tn3270-gui.";
 
@@ -126,6 +140,27 @@ struct Cli {
     /// (--batch) give up after SECONDS
     #[arg(long, value_name = "SECONDS", default_value_t = 30, help_heading = "Scripting")]
     timeout: u64,
+    /// Send a local file to the host with IND$FILE PUT (implies --batch)
+    #[arg(long, num_args = 2, value_names = ["LOCAL", "HOSTFILE"], help_heading = "File transfer (IND$FILE)", conflicts_with = "get")]
+    put: Option<Vec<String>>,
+    /// Receive a host file with IND$FILE GET (implies --batch)
+    #[arg(long, num_args = 2, value_names = ["HOSTFILE", "LOCAL"], help_heading = "File transfer (IND$FILE)")]
+    get: Option<Vec<String>>,
+    /// Binary transfer (default: text, ASCII with CR/LF and code page conversion)
+    #[arg(long, help_heading = "File transfer (IND$FILE)")]
+    binary: bool,
+    /// Host system
+    #[arg(long, value_enum, default_value = "tso", value_name = "SYSTEM", help_heading = "File transfer (IND$FILE)")]
+    host_system: HostSystemArg,
+    /// Append (to the host file with --put, to the local file with --get)
+    #[arg(long, help_heading = "File transfer (IND$FILE)")]
+    append: bool,
+    /// --get: replace the local file if it exists
+    #[arg(long, help_heading = "File transfer (IND$FILE)")]
+    replace: bool,
+    /// Extra IND$FILE options, e.g. "RECFM(F) LRECL(80) SPACE(5,5) TRACKS"
+    #[arg(long, value_name = "OPTIONS", help_heading = "File transfer (IND$FILE)")]
+    ft_options: Option<String>,
     /// Print a shell completion script (bash, zsh, fish, elvish, powershell)
     #[arg(long, value_name = "SHELL", help_heading = "Scripting")]
     completions: Option<clap_complete::Shell>,
@@ -256,11 +291,43 @@ fn main() {
         cli.trace.as_ref().map(|path| Arc::new(TrafficLogger::create(path).unwrap_or_else(|e| fail(format!("{}: {e}", path.display())))));
     let strict = cli.strict || settings.strict_keyboard_lock;
 
-    if cli.batch {
+    let transfer = match (&cli.put, &cli.get) {
+        (Some(v), _) | (_, Some(v)) => {
+            let send = cli.put.is_some();
+            let (local, host) = if send { (&v[0], &v[1]) } else { (&v[1], &v[0]) };
+            Some(TransferRequest {
+                direction: if send { Direction::Send } else { Direction::Receive },
+                local_file: ft_form::resolve_local(local),
+                host_file: host.clone(),
+                host_type: match cli.host_system {
+                    HostSystemArg::Tso => HostType::Tso,
+                    HostSystemArg::Vm => HostType::Vm,
+                    HostSystemArg::Cics => HostType::Cics,
+                },
+                ascii: !cli.binary,
+                append: cli.append,
+                overwrite: cli.replace,
+                extra: cli.ft_options.clone().unwrap_or_default(),
+                ..TransferRequest::default()
+            })
+        }
+        _ => None,
+    };
+
+    if cli.batch || transfer.is_some() {
         let profile = profile
             .or_else(|| settings.last_profile.as_deref().and_then(|n| settings.profile(n)).cloned())
             .unwrap_or_else(|| fail("--batch needs a HOST or --profile"));
-        let code = batch::run(&profile, strict, pending_macro, cli.wait_text.clone(), Duration::from_secs(cli.timeout), trace);
+        let code = batch::run(batch::Job {
+            profile,
+            strict,
+            script: pending_macro,
+            wait_text: cli.wait_text.clone(),
+            timeout: Duration::from_secs(cli.timeout),
+            trace,
+            transfer,
+            dft_buffer_size: settings.dft_buffer_size,
+        });
         std::process::exit(code);
     }
 
@@ -320,7 +387,12 @@ fn run(terminal: &mut ratatui::DefaultTerminal, app: &mut App, feats: TermFeatur
             if event::poll(Duration::from_millis(40))? || app.dirty.load(Ordering::Relaxed) {
                 break;
             }
-            if tick.elapsed() >= Duration::from_secs(1) {
+            let period = if matches!(app.dialog, Some(dialogs::Dialog::TransferProgress(_))) {
+                Duration::from_millis(250)
+            } else {
+                Duration::from_secs(1)
+            };
+            if tick.elapsed() >= period {
                 tick = Instant::now();
                 break;
             }
