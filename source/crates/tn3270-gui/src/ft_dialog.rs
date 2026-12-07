@@ -51,7 +51,14 @@ pub fn outcome_text(l: Language, o: &TransferOutcome) -> (bool, String) {
         TransferOutcome::HostError(m) => (false, trf(l, "FtHostSays", &[m])),
         TransferOutcome::LocalError(m) => (false, m.clone()),
         TransferOutcome::Cancelled => (false, tr(l, "FtCancelled").to_string()),
-        TransferOutcome::NoResponse => (false, tr(l, "FtNoResponse").to_string()),
+        TransferOutcome::NoResponse(lines) => {
+            let mut t = tr(l, "FtNoResponse").to_string();
+            if !lines.is_empty() {
+                t += "\n\n";
+                t += &trf(l, "FtHostScreen", &[&lines.join("\n")]);
+            }
+            (false, t)
+        }
     }
 }
 
@@ -124,6 +131,15 @@ impl TransferForm {
                 ui.vertical(|ui| {
                     ui.add(egui::TextEdit::singleline(&mut form.req.host_file).desired_width(380.0).font(egui::TextStyle::Monospace));
                     ui.label(RichText::new(tr(l, "FtHostFileHint")).small().weak());
+                    if form.req.host_type == HostType::Tso {
+                        if let Some((full, member)) = tn3270_core::ft::tso_quote_suggestion(&form.req.host_file, tr(l, "FtMemberWord")) {
+                            ui.label(
+                                RichText::new(format!("⚠ {}", trf(l, "FtTsoQuoteHint", &[&full, &member])))
+                                    .small()
+                                    .color(Color32::from_rgb(255, 200, 90)),
+                            );
+                        }
+                    }
                 });
                 ui.end_row();
             };

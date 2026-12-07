@@ -154,8 +154,11 @@ fn run_transfer(session: &Session, req: TransferRequest, timeout: Duration) -> R
                     eprintln!("tn3270: file transfer cancelled (no progress for {} s)", timeout.as_secs());
                     Err(EXIT_TIMEOUT)
                 }
-                TransferOutcome::NoResponse => {
-                    eprintln!("tn3270: IND$FILE did not answer (is the cursor on a TSO/CMS command line?)");
+                TransferOutcome::NoResponse(lines) => {
+                    eprintln!("tn3270: IND$FILE did not start the transfer (check the file name and the command line)");
+                    for l in lines {
+                        eprintln!("tn3270: host: {l}");
+                    }
                     Err(EXIT_TRANSFER)
                 }
             };

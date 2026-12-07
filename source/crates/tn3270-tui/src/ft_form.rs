@@ -86,7 +86,14 @@ pub fn outcome_text(l: Language, o: &TransferOutcome) -> (bool, String) {
         TransferOutcome::HostError(m) => (false, trf(l, "FtHostSays", &[m])),
         TransferOutcome::LocalError(m) => (false, m.clone()),
         TransferOutcome::Cancelled => (false, tr(l, "FtCancelled").to_string()),
-        TransferOutcome::NoResponse => (false, tr(l, "FtNoResponse").to_string()),
+        TransferOutcome::NoResponse(lines) => {
+            let mut t = tr(l, "FtNoResponse").to_string();
+            if !lines.is_empty() {
+                t += " ";
+                t += &trf(l, "FtHostScreen", &[&lines.join(" / ")]);
+            }
+            (false, t)
+        }
     }
 }
 
@@ -390,7 +397,7 @@ impl TransferForm {
         let lw = labels.iter().map(|s| s.chars().count()).max().unwrap_or(10) as u16 + 2;
         let w = (lw + 52).max(tr(l, "FtFormHint").chars().count() as u16 + 4).min(area.width.saturating_sub(2));
         // cabeçalho (2) + campos + comando (2) + botões (2) + erro (1) + molduras
-        let wanted = fields.len() as u16 + 10;
+        let wanted = fields.len() as u16 + 12;
         let h = wanted.min(area.height.saturating_sub(2));
         let r = centered(area, w, h);
         let inner = frame(f, app, r, &title(l, self.req.direction), tr(l, "FtFormHint"), false);
@@ -472,7 +479,7 @@ impl TransferForm {
             }
         }
         // Comando gerado
-        let cy = inner.bottom().saturating_sub(4);
+        let cy = inner.bottom().saturating_sub(6);
         f.render_widget(
             Paragraph::new(Line::from(vec![
                 Span::styled(format!("{}: ", tr(l, "FtCommand")), app.st(Ui::Dim, Ui::Dialog)),
@@ -486,11 +493,17 @@ impl TransferForm {
             _ => usize::MAX,
         };
         buttons(f, app, Rect::new(inner.x, cy + 2, inner.width, 1), &[tr(l, "FtStart"), tr(l, "Cancel")], focus_btn, hits);
+        let warning = if self.req.host_type == HostType::Tso {
+            tn3270_core::ft::tso_quote_suggestion(&self.host.text(), tr(l, "FtMemberWord"))
+                .map(|(full, member)| trf(l, "FtTsoQuoteHint", &[&full, &member]))
+        } else {
+            None
+        };
+        let bottom = Rect::new(inner.x, cy + 3, inner.width, 3);
         if let Some(e) = &self.error {
-            f.render_widget(
-                Paragraph::new(format!("⚠ {e}")).style(app.st(Ui::Error, Ui::Dialog)),
-                Rect::new(inner.x, cy + 3, inner.width, 1),
-            );
+            f.render_widget(Paragraph::new(format!("⚠ {e}")).style(app.st(Ui::Error, Ui::Dialog)).wrap(Wrap { trim: true }), bottom);
+        } else if let Some(w) = warning {
+            f.render_widget(Paragraph::new(format!("⚠ {w}")).style(app.st(Ui::Warning, Ui::Dialog)).wrap(Wrap { trim: true }), bottom);
         }
     }
 }

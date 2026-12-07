@@ -56,8 +56,9 @@ pub const DEFAULT_BUFFER_SIZE: u16 = 4096;
 pub const MIN_BUFFER_SIZE: u16 = 256;
 pub const MAX_BUFFER_SIZE: u16 = 32767;
 
-/// Tempo sem resposta do IND$FILE (teclado já livre) até desistir.
-const START_TIMEOUT: Duration = Duration::from_secs(6);
+/// Tempo sem resposta do IND$FILE (teclado já livre) até desistir. Generoso: num Hercules
+/// lento o TSO pode demorar a carregar o IND$FILE depois de escrever no ecrã.
+const START_TIMEOUT: Duration = Duration::from_secs(12);
 
 /// "ASCII" → EBCDIC, tal como o IND$FILE converte (tabela fixa do host).
 pub const ASC2FT: [u8; 256] = [
@@ -301,6 +302,19 @@ impl TransferRequest {
     }
 }
 
+/// TSO: um nome sem plicas com pontos recebe o prefixo do utilizador (`INEFE07.X` → `INEFE07.INEFE07.X`).
+/// Devolve as sugestões (nome completo, nome com membro) para avisar o utilizador.
+pub fn tso_quote_suggestion(host_file: &str, member_word: &str) -> Option<(String, String)> {
+    let h = host_file.trim();
+    if h.is_empty() || h.starts_with('\'') || !h.contains('.') || h.contains(' ') {
+        return None;
+    }
+    let up = h.to_uppercase();
+    let full = format!("'{up}'");
+    let member = if up.contains('(') { full.clone() } else { format!("'{up}({member_word})'") };
+    Some((full, member))
+}
+
 // ---------------------------------------------------------------------- estado partilhado com a UI
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -322,8 +336,9 @@ pub enum TransferOutcome {
     /// Erro local (ficheiro, protocolo).
     LocalError(String),
     Cancelled,
-    /// O IND$FILE não respondeu (não existe, ou o cursor não estava numa linha de comandos).
-    NoResponse,
+    /// O host respondeu sem iniciar a transferência (IND$FILE inexistente, opção inválida no ISPF,
+    /// cursor fora da linha de comandos…). Contém as linhas do ecrã que o host alterou.
+    NoResponse(Vec<String>),
 }
 
 #[derive(Clone, Debug)]
@@ -389,6 +404,8 @@ pub struct Transfer {
     pub saved_reply: Option<Vec<u8>>,
     /// Momento em que o teclado ficou livre sem a transferência ter começado.
     idle_since: Option<Instant>,
+    /// Ecrã antes do ENTER, para mostrar o que o host respondeu se não iniciar a transferência.
+    screen_before: Vec<String>,
 }
 
 fn put16(o: &mut Vec<u8>, v: u16) {
@@ -478,7 +495,8 @@ fn convert_download(data: &[u8], req: &TransferRequest, cp: CodePage) -> Vec<u8>
 
 impl Transfer {
     /// Prepara a transferência: abre/lê o ficheiro local. Devolve o controlo para a UI.
-    pub fn new(req: TransferRequest, code_page: CodePage, buffer_size: u16) -> Result<(Transfer, TransferHandle), String> {
+    /// `command` é o comando realmente escrito no host (p.ex. com o prefixo `TSO ` no ISPF).
+    pub fn new(req: TransferRequest, code_page: CodePage, buffer_size: u16, command: String) -> Result<(Transfer, TransferHandle), String> {
         let mut created_file = false;
         let mut total = None;
         let local = match req.direction {
@@ -511,7 +529,7 @@ impl Transfer {
             direction: req.direction,
             local_file: req.local_file.clone(),
             host_file: req.host_file.clone(),
-            command: req.command(),
+            command,
             phase: TransferPhase::Starting,
             bytes: 0,
             total,
@@ -534,6 +552,7 @@ impl Transfer {
             abort_sent: false,
             saved_reply: None,
             idle_since: None,
+            screen_before: Vec::new(),
         };
         Ok((t, handle))
     }
@@ -587,15 +606,30 @@ impl Transfer {
         }
     }
 
+    /// Guarda o ecrã antes do comando (para comparar com a resposta do host).
+    pub fn set_screen_before(&mut self, text: &str) {
+        self.screen_before = text.lines().map(str::to_string).collect();
+    }
+
     /// Verificações periódicas: tempo esgotado no arranque, cancelamento antes de começar.
-    pub fn poll(&mut self) {
+    /// `screen` dá o texto atual do ecrã (só é pedido quando é preciso).
+    pub fn poll(&mut self, screen: impl FnOnce() -> String) {
         if self.is_finished() || self.data_opened || self.message_mode {
             return;
         }
         if self.cancel.load(Ordering::Relaxed) {
             self.finish(TransferOutcome::Cancelled);
         } else if self.idle_since.is_some_and(|t| t.elapsed() >= START_TIMEOUT) {
-            self.finish(TransferOutcome::NoResponse);
+            let now = screen();
+            let changed: Vec<String> = now
+                .lines()
+                .enumerate()
+                .filter(|(i, l)| self.screen_before.get(*i).map(String::as_str) != Some(*l))
+                .map(|(_, l)| l.split_whitespace().collect::<Vec<_>>().join(" "))
+                .filter(|l| !l.is_empty() && !l.to_ascii_uppercase().contains("FILE GET") && !l.to_ascii_uppercase().contains("FILE PUT"))
+                .take(4)
+                .collect();
+            self.finish(TransferOutcome::NoResponse(changed));
         }
     }
 
@@ -744,6 +778,17 @@ pub fn ddm_query_reply_payload(buffer_size: u16) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tso_quotes() {
+        assert_eq!(
+            tso_quote_suggestion("inefe07.fontes.pgm107", "MEMBRO"),
+            Some(("'INEFE07.FONTES.PGM107'".into(), "'INEFE07.FONTES.PGM107(MEMBRO)'".into()))
+        );
+        assert_eq!(tso_quote_suggestion("'INEFE07.FONTES.PGM107'", "M"), None);
+        assert_eq!(tso_quote_suggestion("JCL(TESTE)", "M"), None);
+        assert_eq!(tso_quote_suggestion("PROFILE EXEC A", "M"), None);
+    }
 
     #[test]
     fn host_tables() {

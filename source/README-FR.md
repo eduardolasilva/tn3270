@@ -19,19 +19,19 @@ Interface en **portugais (PT et BR), anglais, espagnol et français**. Par défa
 
 > Instructions complètes de compilation et d'installation pour les deux systèmes : **[COMPILACAO-FR.md](COMPILACAO-FR.md)**.
 
-**Windows 10/11 :** lancez `TN3270-Setup-1.6.0.exe` (généré par `packaging\windows\build.ps1`), ou décompressez `tn3270-1.6.0-windows-x64.zip`.
+**Windows 10/11 :** lancez `TN3270-Setup-1.6.1.exe` (généré par `packaging\windows\build.ps1`), ou décompressez `tn3270-1.6.1-windows-x64.zip`.
 
 **Debian / Ubuntu / Mint** (Debian 10+, Ubuntu 20.04+) :
 
 ```bash
-sudo apt install ./tn3270-tui_1.6.0-1_amd64.deb ./tn3270-gui_1.6.0-1_amd64.deb
+sudo apt install ./tn3270-tui_1.6.1-1_amd64.deb ./tn3270-gui_1.6.1-1_amd64.deb
 ```
 
 **Autres distributions** (Fedora, Arch, openSUSE… avec glibc ≥ 2.28) :
 
 ```bash
-tar xzf tn3270-1.6.0-linux-x86_64.tar.gz
-cd tn3270-1.6.0-linux-x86_64
+tar xzf tn3270-1.6.1-linux-x86_64.tar.gz
+cd tn3270-1.6.1-linux-x86_64
 ./install.sh                          # installe dans ~/.local
 sudo PREFIX=/usr/local ./install.sh   # ou pour tous les utilisateurs
 ```
@@ -112,7 +112,7 @@ Menu **Outils → Transfert de fichiers** (dans les deux versions) :
 Le fonctionnement est celui de PCOMM, x3270 ou Extra! : l'émulateur tape la commande `IND$FILE` sur la ligne de commande de l'hôte et appuie sur ENTER ; le programme IND$FILE de l'hôte échange ensuite les données avec le terminal au moyen de champs structurés (protocole **DFT**, Write Structured Field `0xD0`).
 
 1. Sur l'hôte, allez sur une ligne de commande : **TSO READY**, **option 6 d'ISPF** ou **CMS Ready** (sous CICS, la transaction IND$FILE).
-2. Choisissez le fichier local et le fichier sur l'hôte : TSO `'USER.DONNEES'` ou `JCL(MEMBRE)` ; CMS `NOM TYPE A` ; CICS `NOM`.
+2. Choisissez le fichier local et le fichier sur l'hôte : TSO `'USER.DONNEES'` ou `JCL(MEMBRE)` ; CMS `NOM TYPE A` ; CICS `NOM`. Sous TSO, un nom **sans apostrophes** reçoit le préfixe de l'utilisateur (`INEFE07.SOURCES` devient `INEFE07.INEFE07.SOURCES`) : utilisez des apostrophes pour le nom complet. Pour une bibliothèque (PDS), indiquez le membre : `'INEFE07.SOURCES(PGM107)'`. Sur une ligne `Option ===>`/`Command ===>` d'ISPF, l'émulateur ajoute automatiquement `TSO ` à la commande.
 3. Mode **Texte** (ASCII avec fins de ligne CR/LF ; par défaut, la conversion utilise la page de codes de la session pour que les accents soient corrects, et le fichier local est en UTF-8) ou **Binaire** (sans conversion).
 4. Lors d'un envoi vers TSO/CMS, vous pouvez définir le nouveau data set : RECFM, LRECL, BLKSIZE et espace (pistes, cylindres ou blocs). La commande générée s'affiche avant le transfert.
 
@@ -170,7 +170,7 @@ Différences entre les versions :
 Voir **[COMPILACAO-FR.md](COMPILACAO-FR.md)**. En résumé :
 
 ```bash
-cargo test --workspace     # 65 tests (dont un hôte TN3270E simulé et TLS)
+cargo test --workspace     # 67 tests (dont un hôte TN3270E simulé et TLS)
 cargo build --release      # target/release/tn3270[.exe] et tn3270-gui[.exe]
 ```
 

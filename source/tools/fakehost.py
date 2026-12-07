@@ -78,8 +78,9 @@ def indfile(conn, buf, cmd):
     """cmd: 'IND$FILE GET|PUT nome [opções]'. Devolve a mensagem para o ecrã."""
     m = re.match(r"(?:TSO\s+)?IND.FILE\s+(GET|PUT)\s+('[^']+'|\S+)(.*)", cmd.strip(), re.I)
     if not m: return "IND$FILE: invalid command"
-    op, name, opts = m.group(1).upper(), m.group(2).strip("'").upper(), m.group(3).upper()
-    if not name.startswith("EDUARDO."): name = "EDUARDO." + name
+    op, raw, opts = m.group(1).upper(), m.group(2).upper(), m.group(3).upper()
+    # Como o TSO: sem plicas, o nome recebe o prefixo do utilizador
+    name = raw.strip("'") if raw.startswith("'") else "EDUARDO." + raw
     ascii_mode, crlf = "ASCII" in opts, "CRLF" in opts
     print(f"  IND$FILE {op} {name} ascii={ascii_mode} crlf={crlf}")
     if op == "GET":
@@ -183,7 +184,11 @@ def handle(conn):
             send_record(conn, bytes([0xF5, 0xC2]) + sba(10, 30) + e("Goodbye"))
             conn.close(); break
         command = "".join(bytes(t).decode('cp037') for _, t in fields).strip()
-        if aid == 0x7D and re.match(r"(TSO\s+)?IND.FILE\s", command, re.I):
+        if aid == 0x7D and re.match(r"IND.FILE\s", command, re.I):
+            # Como o ISPF: na linha "Option ===>" os comandos TSO precisam do prefixo "TSO "
+            send_record(conn, screen("Invalid option: '" + command.split()[0] + "' (use TSO IND$FILE)"))
+            continue
+        if aid == 0x7D and re.match(r"TSO\s+IND.FILE\s", command, re.I):
             send_record(conn, screen(indfile(conn, buf, command)))
             continue
         names = {0x7D: "ENTER", 0xF1: "PF1", 0x6C: "PA1", 0x6D: "CLEAR", 0xC1: "PF13"}

@@ -356,6 +356,34 @@ fn host_error_and_cancel() {
     session.disconnect();
 }
 
+#[test]
+fn ispf_command_line_gets_tso_prefix() {
+    let dir = tempdir();
+    let (session, mut host) = connect(&dir);
+    // Ecrã ISPF: "Option ===>" seguido do campo de entrada
+    let mut ew = vec![commands::ERASE_WRITE, wcc::KEYBOARD_RESTORE, orders::START_FIELD, 0x60];
+    ew.extend(ebcdic::encode("Option ===>", CodePage::Cp1140));
+    ew.extend_from_slice(&[orders::START_FIELD, 0x40, orders::INSERT_CURSOR]);
+    ew.extend(std::iter::repeat_n(0x00, 60));
+    ew.extend_from_slice(&[orders::START_FIELD, 0x60]);
+    host.send_record(&ew);
+    std::thread::sleep(Duration::from_millis(200));
+    let handle = session
+        .start_transfer(TransferRequest {
+            direction: Direction::Receive,
+            local_file: dir.join("pgm.txt"),
+            host_file: "'INEFE07.FONTES(PGM107)'".into(),
+            ..Default::default()
+        })
+        .unwrap();
+    let enter = host.read_record();
+    let typed = ebcdic::decode(&enter[3..], CodePage::Cp1140);
+    assert!(typed.contains("TSO IND$FILE GET 'INEFE07.FONTES(PGM107)' ASCII CRLF"), "{typed}");
+    assert!(handle.status().command.starts_with("TSO IND$FILE"));
+    handle.cancel();
+    session.disconnect();
+}
+
 fn tempdir() -> std::path::PathBuf {
     let d = std::env::temp_dir().join(format!("tn3270-ft-{}-{:?}", std::process::id(), std::thread::current().id()));
     let d = std::path::PathBuf::from(d.to_string_lossy().replace(['(', ')'], ""));

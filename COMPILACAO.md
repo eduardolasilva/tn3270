@@ -64,8 +64,8 @@ Resultado em `dist\windows\`:
 
 | Ficheiro | Uso |
 |---|---|
-| `TN3270-Setup-1.5.0.exe` | Instalador (português, inglês, espanhol, francês) |
-| `tn3270-1.5.0-windows-x64.zip` | Versão portátil, sem instalação |
+| `TN3270-Setup-1.6.1.exe` | Instalador (português, inglês, espanhol, francês) |
+| `tn3270-1.6.1-windows-x64.zip` | Versão portátil, sem instalação |
 | `x64\` | Executáveis soltos |
 
 Opções: `-SkipTests`, `-NoInstaller`, `-Arm64` (ver abaixo).
@@ -77,7 +77,7 @@ O instalador:
 
 ### 4. Instalar
 
-- **Com instalador:** execute `TN3270-Setup-1.5.0.exe`.
+- **Com instalador:** execute `TN3270-Setup-1.6.1.exe`.
 - **Versão portátil:** extraia o `.zip` para uma pasta e execute `tn3270-gui.exe`.
 
 ### 5. Opcional
@@ -92,7 +92,7 @@ O instalador:
   ```powershell
   signtool sign /fd SHA256 /a /tr http://timestamp.digicert.com /td SHA256 dist\windows\x64\*.exe
   .\packaging\windows\build.ps1 -SkipTests
-  signtool sign /fd SHA256 /a /tr http://timestamp.digicert.com /td SHA256 dist\windows\TN3270-Setup-1.5.0.exe
+  signtool sign /fd SHA256 /a /tr http://timestamp.digicert.com /td SHA256 dist\windows\TN3270-Setup-1.6.1.exe
   ```
 - **Versão de terminal no Windows:** use o **Windows Terminal** (cores de 24 bits, rato e Alt+letra nos menus). Ctrl+Z abre o `cmd.exe` (ou o `%COMSPEC%`); `exit` volta ao emulador. Autocompletar no PowerShell:
   ```powershell
@@ -163,11 +163,11 @@ install -Dm644 packaging/tn3270-gui.svg ~/.local/share/icons/hicolor/scalable/ap
 
 ```bash
 # Debian / Ubuntu / Mint (Debian 10+, Ubuntu 20.04+)
-sudo apt install ./tn3270-tui_1.5.0-1_amd64.deb ./tn3270-gui_1.5.0-1_amd64.deb
+sudo apt install ./tn3270-tui_1.6.1-1_amd64.deb ./tn3270-gui_1.6.1-1_amd64.deb
 
 # Outras distribuições (glibc 2.28+): Fedora, RHEL 8+, Arch, openSUSE
-tar xzf tn3270-1.5.0-linux-x86_64.tar.gz
-cd tn3270-1.5.0-linux-x86_64 && ./install.sh     # ou: sudo PREFIX=/usr/local ./install.sh
+tar xzf tn3270-1.6.1-linux-x86_64.tar.gz
+cd tn3270-1.6.1-linux-x86_64 && ./install.sh     # ou: sudo PREFIX=/usr/local ./install.sh
 ```
 
 Os pacotes instalam também o autocompletar (bash, zsh, fish) e a página de manual: `man tn3270`. Abra um novo terminal e experimente `tn3270 --<Tab><Tab>`.
@@ -203,6 +203,12 @@ python tools/fakehost.py 3270 --big    # simula o Hercules a escrever em 32×80
 ```
 
 Noutra janela: `tn3270 127.0.0.1:3270` ou `tn3270-gui 127.0.0.1:3270`.
+
+O host simulado também responde ao `IND$FILE` (TSO): escreva na linha `Option ===>` ou use **Ferramentas → Transferência de ficheiros**. Já tem o data set `'EDUARDO.JCL(HELLO)'` para receber; o que enviar fica guardado enquanto o host simulado estiver a correr.
+
+```bash
+tn3270 127.0.0.1:3270 --get "'EDUARDO.JCL(HELLO)'" hello.jcl
+```
 
 ## Onde ficam as configurações
 

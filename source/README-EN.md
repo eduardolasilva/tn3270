@@ -19,19 +19,19 @@ User interface in **Portuguese (PT and BR), English, Spanish and French**. By de
 
 > Full build and installation instructions for both systems: **[COMPILACAO-EN.md](COMPILACAO-EN.md)**.
 
-**Windows 10/11:** run `TN3270-Setup-1.6.0.exe` (created by `packaging\windows\build.ps1`), or extract `tn3270-1.6.0-windows-x64.zip`.
+**Windows 10/11:** run `TN3270-Setup-1.6.1.exe` (created by `packaging\windows\build.ps1`), or extract `tn3270-1.6.1-windows-x64.zip`.
 
 **Debian / Ubuntu / Mint** (Debian 10+, Ubuntu 20.04+):
 
 ```bash
-sudo apt install ./tn3270-tui_1.6.0-1_amd64.deb ./tn3270-gui_1.6.0-1_amd64.deb
+sudo apt install ./tn3270-tui_1.6.1-1_amd64.deb ./tn3270-gui_1.6.1-1_amd64.deb
 ```
 
 **Other distributions** (Fedora, Arch, openSUSE… with glibc ≥ 2.28):
 
 ```bash
-tar xzf tn3270-1.6.0-linux-x86_64.tar.gz
-cd tn3270-1.6.0-linux-x86_64
+tar xzf tn3270-1.6.1-linux-x86_64.tar.gz
+cd tn3270-1.6.1-linux-x86_64
 ./install.sh                          # installs into ~/.local
 sudo PREFIX=/usr/local ./install.sh   # or for all users
 ```
@@ -112,7 +112,7 @@ Menu **Tools → File Transfer** (in both editions):
 It works like PCOMM, x3270 or Extra!: the emulator types the `IND$FILE` command on the host command line and presses ENTER; the host IND$FILE program then exchanges the data with the terminal through structured fields (**DFT** protocol, Write Structured Field `0xD0`).
 
 1. On the host, go to a command line: **TSO READY**, **ISPF option 6** or **CMS Ready** (on CICS, the IND$FILE transaction).
-2. Choose the local file and the host file: TSO `'USER.DATA'` or `JCL(MEMBER)`; CMS `NAME TYPE A`; CICS `NAME`.
+2. Choose the local file and the host file: TSO `'USER.DATA'` or `JCL(MEMBER)`; CMS `NAME TYPE A`; CICS `NAME`. On TSO, a name **without quotes** gets the user prefix (`INEFE07.SOURCE` becomes `INEFE07.INEFE07.SOURCE`) — use quotes for the full name. For a library (PDS) give the member: `'INEFE07.SOURCE(PGM107)'`. On an ISPF `Option ===>`/`Command ===>` line the emulator adds `TSO ` to the command automatically.
 3. **Text** mode (ASCII with CR/LF line ends; by default it converts with the session code page so accented characters are correct, and the local file is UTF-8) or **Binary** (no conversion).
 4. When sending to TSO/CMS you can define the new data set: RECFM, LRECL, BLKSIZE and space (tracks, cylinders or blocks). The generated command is shown before transferring.
 
@@ -170,7 +170,7 @@ Differences between the editions:
 See **[COMPILACAO-EN.md](COMPILACAO-EN.md)**. In short:
 
 ```bash
-cargo test --workspace     # 65 tests (including a simulated TN3270E host and TLS)
+cargo test --workspace     # 67 tests (including a simulated TN3270E host and TLS)
 cargo build --release      # target/release/tn3270[.exe] and tn3270-gui[.exe]
 ```
 

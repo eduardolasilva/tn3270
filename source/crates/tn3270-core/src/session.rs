@@ -143,6 +143,17 @@ pub enum SessionEvent {
 
 pub type Listener = Arc<dyn Fn(SessionEvent) + Send + Sync>;
 
+/// O cursor está numa linha de comandos do ISPF (`Option ===>`, `Command ===>`)?
+fn is_ispf_command_line(screen: &crate::screen::ScreenBuffer) -> bool {
+    let cols = screen.cols();
+    let (row, col) = (screen.cursor() / cols, screen.cursor() % cols);
+    let text = screen.dump_text();
+    let Some(line) = text.lines().nth(row) else { return false };
+    let label: String = line.chars().take(col).collect::<String>().to_ascii_uppercase();
+    let label = label.trim_end();
+    label.ends_with("===>") && (label.contains("OPTION") || label.contains("COMMAND"))
+}
+
 /// Motivo pelo qual uma transferência de ficheiros não pôde começar.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TransferStartError {
@@ -384,7 +395,7 @@ impl Session {
         if !self.is_connected() {
             return Err(TransferStartError::NotConnected);
         }
-        let command = req.command();
+        let mut command = req.command();
         let handle = {
             let mut t = lock(&self.shared.term);
             let Terminal { screen, ds } = &mut *t;
@@ -401,10 +412,17 @@ impl Session {
             let Some(field_len) = screen.prime_input_field() else {
                 return Err(TransferStartError::NoInputField);
             };
+            // Numa linha "Option ===>" / "Command ===>" do ISPF os comandos TSO levam o prefixo "TSO "
+            if req.host_type == crate::ft::HostType::Tso && is_ispf_command_line(screen) {
+                command.insert_str(0, "TSO ");
+            }
             if field_len < command.chars().count() {
                 return Err(TransferStartError::FieldTooSmall { needed: command.chars().count(), available: field_len });
             }
-            let (transfer, handle) = Transfer::new(req, screen.code_page, ds.dft_buffer_size).map_err(TransferStartError::Local)?;
+            let before = screen.dump_text();
+            let (mut transfer, handle) =
+                Transfer::new(req, screen.code_page, ds.dft_buffer_size, command.clone()).map_err(TransferStartError::Local)?;
+            transfer.set_screen_before(&before);
             // O "$" de IND$FILE tem de ser o EBCDIC X'5B' em qualquer página de código
             let dollar = crate::ebcdic::to_unicode(0x5B, screen.code_page);
             for ch in command.chars() {
@@ -979,9 +997,10 @@ fn run(p: &mut Protocol, rx: &Receiver<Command>) -> Option<String> {
         // Transferência IND$FILE: tempo esgotado no arranque / cancelamento antes de começar
         let finished_now = {
             let mut t = lock(&p.shared.term);
-            match t.ds.transfer.as_mut() {
+            let Terminal { screen, ds } = &mut *t;
+            match ds.transfer.as_mut() {
                 Some(tr) if !tr.is_finished() => {
-                    tr.poll();
+                    tr.poll(|| screen.dump_text());
                     tr.is_finished()
                 }
                 _ => false,
